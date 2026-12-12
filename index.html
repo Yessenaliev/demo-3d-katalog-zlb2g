@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<meta property="og:title" content="Демо 3D-каталога продукции">
+<meta property="og:description" content="Три условных изделия: можно крутить, менять комплектацию и цвет.">
+<meta property="og:image" content="https://yessenaliev.github.io/demo-3d-katalog-zlb2g/pictures/igrovoy-kompleks.jpg">
+<title>Демо 3D-каталога продукции</title>
+<style>
+:root{--bg:#f3f1ea;--panel:#fbfaf6;--card:#ffffff;--line:#dcd8cc;--text:#1d2420;--muted:#5d665f;--accent:#1f6b4f;--accent-ink:#ffffff;--soft:#e8efe9}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{border-color:#b9b4a4}
+button[aria-pressed="true"]{border-color:var(--accent);background:var(--soft);color:var(--accent);font-weight:600}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#app{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);height:100%}
+#top{grid-column:1/-1;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+#top h1{font-size:18px;letter-spacing:-.01em}
+#top p{color:var(--muted);font-size:13.5px}
+#models,#side{background:var(--panel);min-height:0;display:flex;flex-direction:column}
+#models{border-right:1px solid var(--line)}
+#side{border-left:1px solid var(--line)}
+#cards{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.card{display:block;width:100%;text-align:left;padding:0;overflow:hidden;flex:0 0 auto;border-radius:12px}
+.card img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;background:#e3e6e2}
+.card b{display:block;font-size:14px;padding:8px 11px 0;font-weight:600}
+.card span{display:block;font-size:12.5px;color:var(--muted);padding:1px 11px 9px;font-weight:400}
+.card[aria-pressed="true"]{box-shadow:0 0 0 1px var(--accent)}
+#stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:#dfe6ea}
+#stage canvas{display:block;touch-action:none}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-weight:600;background:rgba(243,241,234,.82);z-index:3}
+#views{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;z-index:2}
+#views button{background:rgba(255,255,255,.92);font-size:13.5px}
+#views button[aria-pressed="true"]{background:var(--soft)}
+#hint{position:absolute;left:12px;top:10px;font-size:12.5px;color:#2c3531;background:rgba(255,255,255,.78);border-radius:8px;padding:4px 9px;z-index:2;pointer-events:none}
+.head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.head h2{font-size:18px;line-height:1.25;letter-spacing:-.01em}
+.head p{color:var(--muted);font-size:13px;margin-top:3px}
+#list{flex:1;overflow:auto;padding:2px 16px 14px;min-height:0}
+#list h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px;font-weight:600}
+.row{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:8px;cursor:pointer;min-height:40px}
+.row:hover{background:rgba(0,0,0,.04)}
+.row input{width:19px;height:19px;accent-color:var(--accent);flex:0 0 auto}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1 1 0;font-size:14px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 0}
+.sw{width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:2px solid rgba(0,0,0,.14)}
+.sw[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+.cap{font-size:13px;color:var(--muted);padding:6px 2px 0}
+.yours{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.yours b{display:block;font-size:14px;margin-bottom:6px}
+.yours li{font-size:13.5px;color:#39423c;margin:0 0 4px 18px}
+.foot{border-top:1px solid var(--line);padding:11px 16px 13px;display:flex;gap:8px;flex-wrap:wrap}
+.foot button{flex:1 1 auto}
+.foot .main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#copied{flex-basis:100%;font-size:12.5px;color:var(--muted);min-height:18px}
+@media (max-width:900px){
+  html,body{height:auto;overflow:visible}
+  body{overflow-x:hidden}
+  #app{display:block;height:auto}
+  #top{padding:9px 12px}
+  #top h1{font-size:16px}
+  #top p{display:none}
+  #models{border-right:0;border-bottom:1px solid var(--line)}
+  #cards{flex-direction:row;padding:8px;gap:8px}
+  .card{width:124px}
+  .card b{font-size:12.5px;line-height:1.25;padding:6px 8px 7px}
+  .card span{display:none}
+  #stage{position:sticky;top:0;height:46vh;min-height:260px;z-index:5;border-bottom:1px solid var(--line)}
+  #side{border-left:0;display:block}
+  .head{padding:10px 14px 8px}
+  #list{padding:0 14px 12px;overflow:visible}
+  #views{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}
+  #views button{white-space:nowrap}
+  #hint{display:none}
+  .foot{padding:10px 14px 16px}
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <h1>Демо 3D-каталога продукции</h1>
+    <p>Три условных изделия для примера. Покрутите модель, поменяйте комплектацию и цвет.</p>
+  </header>
+
+  <nav id="models" aria-label="Изделия"><div id="cards"></div></nav>
+
+  <main id="stage">
+    <div id="load">Загружаю 3D…</div>
+    <div id="hint">Крутите мышью или пальцем, колесо приближает</div>
+    <div id="views">
+      <button data-view="three" aria-pressed="true">Общий вид</button>
+      <button data-view="front" aria-pressed="false">Спереди</button>
+      <button data-view="side" aria-pressed="false">Сбоку</button>
+      <button data-view="back" aria-pressed="false">Сзади</button>
+      <button data-view="top" aria-pressed="false">Сверху</button>
+      <button id="bNight" aria-pressed="false">Вечер</button>
+      <button id="bSpin" aria-pressed="false">Облёт 360°</button>
+    </div>
+  </main>
+
+  <aside id="side" aria-label="Комплектация">
+    <div class="head"><h2 id="mName"></h2><p id="mSize"></p></div>
+    <div id="list"></div>
+    <div class="foot">
+      <button id="bLink" class="main">Ссылка на этот вариант</button>
+      <button id="bReset">Как в начале</button>
+      <a id="bContact" hidden></a>
+      <div id="copied" role="status" aria-live="polite"></div>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+/* Куда ведёт кнопка связи. Пока пусто: кнопка не показывается. Пример: 'https://wa.me/7XXXXXXXXXX' */
+const CONTACT = '';
+const CONTACT_TEXT = 'Обсудить свой каталог';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- изделия. Все три условные: придуманы для примера ---------- */
+const MODELS = [
+  {id:'banya-bochka', name:'Баня-бочка', short:'Баня', size:'Длина 4 м, диаметр 2,2 м. Размеры типовые, для примера.',
+   frame:{c:V(0, 1.45, .25), r:3.0},
+   options:[['benches', 'Лавки на крыльце', 1], ['window', 'Окно в торце', 1], ['chimney', 'Печь с дымоходом', 1], ['lamp', 'Фонарь над входом', 1]],
+   colors:[
+     {title:'Тон дерева', mats:['BarrelWood'], list:[['Сосна', '#ffffff'], ['Тик', '#dcae78'], ['Орех', '#a97447'], ['Серое дерево', '#9a968f']], def:1},
+     {title:'Цвет кровли', mats:['Shingle'], list:[['Зелёная', '#4d6b55'], ['Коричневая', '#6e4c3b'], ['Красная', '#8c3c34'], ['Графит', '#4b4e53']], def:0}],
+   fixed:{BarrelTrim:'#8f6040'}},
+  {id:'igrovoy-kompleks', name:'Детский игровой комплекс', short:'Игровой комплекс', size:'Башня 1,3 × 1,3 м, площадка на высоте 1,2 м. Размеры типовые, для примера.',
+   frame:{c:V(1.0, 1.25, .5), r:4.4},
+   options:[['slide', 'Горка', 1], ['swing', 'Качели на двоих', 1], ['climb', 'Скалодром', 1], ['roof', 'Крыша башни', 1], ['sandbox', 'Песочница', 0]],
+   colors:[
+     {title:'Основной цвет', mats:['PlayMain'], list:[['Синий', '#2f7fbf'], ['Зелёный', '#3d9a5f'], ['Красный', '#d04a3a'], ['Графит', '#4b5560']], def:0},
+     {title:'Второй цвет', mats:['PlayAccent'], list:[['Жёлтый', '#f2b61f'], ['Оранжевый', '#ef7d22'], ['Лайм', '#a8c93a'], ['Белый', '#f1efe9']], def:0}]},
+  {id:'kuhnya', name:'Кухня с островом', short:'Кухня', size:'Прямая кухня 3 м, остров 1,7 × 0,9 м. Размеры типовые, для примера.',
+   frame:{c:V(0, 1.1, .9), r:2.9}, indoor:true,
+   options:[['tall', 'Колонна под холодильник', 1], ['upper', 'Верхние шкафы с подсветкой', 1], ['hood', 'Вытяжка', 1], ['island', 'Остров с барными стульями', 1]],
+   variants:[{title:'Столешница', list:[['top_wood', 'Дуб'], ['top_stone', 'Тёмный камень']], def:0}],
+   colors:[
+     {title:'Цвет фасадов', mats:['KitchenFront'], list:[['Белый', '#e7e4dd'], ['Шалфей', '#9aa893'], ['Графит', '#3c4046'], ['Синий', '#2f4a66'], ['Терракот', '#b5654a'], ['Бежевый', '#cdbfa6']], def:0}]}
+];
+const byId = Object.fromEntries(MODELS.map(m => [m.id, m]));
+const fresh = m => ({on:new Set(m.options.filter(o => o[2]).map(o => o[0])), variant:(m.variants || []).map(v => v.def), color:m.colors.map(c => c.def)});
+
+/* ---------- сцена ---------- */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+renderer.domElement.setAttribute('aria-label', '3D-модель изделия');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, .05, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = !calm; controls.dampingFactor = .1; controls.enablePan = false; controls.autoRotateSpeed = 1.4;
+controls.maxPolarAngle = Math.PI / 2 - .04;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .7;
+
+function gradient(stops) {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 512; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 512); stops.forEach(([p, col]) => gr.addColorStop(p, col)); g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const skyDay = gradient([[0, '#a9c6e2'], [.55, '#dbe6ee'], [1, '#eeeeea']]);
+const skyEve = gradient([[0, '#121a33'], [.5, '#3b4568'], [.62, '#86686c'], [1, '#272b36']]);
+scene.background = skyDay;
+scene.fog = new THREE.Fog(0xe6e8e4, 40, 130);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({color:0xd5d6cf, roughness:1}));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -.045; ground.receiveShadow = true; scene.add(ground);
+
+scene.add(new THREE.HemisphereLight(0xe3edff, 0x8a8377, .8));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.1); sun.position.set(7, 13, 10); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-9, right:9, top:9, bottom:-9, near:1, far:45}); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; scene.add(sun);
+for (const [c, i, p] of [[0xd4e0ff, 1.1, V(-9, 8, -12)], [0xffe4c8, .7, V(-14, 6, 4)]]) { const l = new THREE.DirectionalLight(c, i); l.position.copy(p); scene.add(l); }
+const dayLights = scene.children.filter(o => o.isLight).map(o => [o, o.intensity]);
+const eveLamp = new THREE.PointLight(0xffd3a0, 0, 16, 1.4); eveLamp.position.set(0, 2.6, 2.4); scene.add(eveLamp);
+
+/* ---------- состояние ---------- */
+let model = MODELS[0], state = fresh(model), current = null, ticket = 0, dirty = 90, night = false, view = 'three', tween = null;
+const cache = new Map(), memory = new Map(), anims = new Map();
+const invalidate = () => { dirty = 90; };
+const isOn = t => state.on.has(t) || (model.variants || []).some((v, i) => v.list[state.variant[i]][0] === t);
+
+/* выбор хранится в ссылке: #m=изделие&o=детали&v=варианты&c=цвета */
+const stateHash = () => `#m=${model.id}&o=${model.options.map(o => +state.on.has(o[0])).join('')}&v=${state.variant.join('')}&c=${state.color.join('')}`;
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1)), m = byId[q.get('m')]; if (!m) return null;
+  const s = fresh(m), o = q.get('o') || '', v = q.get('v') || '', c = q.get('c') || '';
+  if (o.length === m.options.length && /^[01]+$/.test(o)) s.on = new Set(m.options.filter((_, i) => o[i] === '1').map(x => x[0]));
+  (m.variants || []).forEach((x, i) => { const n = Number(v[i]); if (v[i] !== undefined && n >= 0 && n < x.list.length) s.variant[i] = n; });
+  m.colors.forEach((x, i) => { const n = Number(c[i]); if (c[i] !== undefined && n >= 0 && n < x.list.length) s.color[i] = n; });
+  return [m, s];
+}
+const remember = () => { memory.set(model.id, state); history.replaceState(null, '', location.pathname + location.search + stateHash()); };
+
+/* ---------- загрузка моделей ---------- */
+const loader = new GLTFLoader();
+function load(id) {
+  if (!cache.has(id)) cache.set(id, loader.loadAsync(`models/${id}.glb`).then(g => {
+    const root = g.scene, parts = {}, mats = {};
+    root.traverse(o => {
+      if (o.name.startsWith('part_')) parts[o.name.slice(5)] = o;
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = true;
+        mats[o.material.name] = o.material;
+        if (o.material.map) o.material.map.anisotropy = 8;
+        if (o.material.emissiveIntensity) o.material.userData.glow = o.material.emissiveIntensity;
+      }
+    });
+    return {root, parts, mats};
+  }));
+  return cache.get(id);
+}
+
+function apply(animate) {
+  if (!current) return;
+  for (const [key, node] of Object.entries(current.parts)) {
+    const want = key === 'base' ? true : key.endsWith('_off') ? !isOn(key.slice(0, -4)) : key.split('__').every(isOn);
+    if (want && !node.visible && animate && !calm) anims.set(node, performance.now());
+    node.visible = want;
+  }
+  model.colors.forEach((c, i) => { for (const n of c.mats) if (current.mats[n]) current.mats[n].color.set(c.list[state.color[i]][1]); });
+  for (const [n, hex] of Object.entries(model.fixed || {})) if (current.mats[n]) current.mats[n].color.set(hex);
+  for (const m of Object.values(current.mats)) if (m.userData.glow) m.emissiveIntensity = m.userData.glow * (night ? 1.8 : .55);
+  invalidate();
+}
+
+/* ---------- камера ---------- */
+const VIEWS = {three:[.62, .30], front:[0, .10], side:[Math.PI / 2, .10], back:[Math.PI - .55, .26], top:[.001, 1.42]};
+function viewPose(name) {
+  const [az, el] = VIEWS[name], f = model.frame, aspect = camera.aspect || 1;
+  const dist = f.r * 2.3 * Math.max(1, 1.15 / aspect);
+  return [V(f.c.x + dist * Math.sin(az) * Math.cos(el), f.c.y + dist * Math.sin(el), f.c.z + dist * Math.cos(az) * Math.cos(el)), f.c.clone()];
+}
+function setView(name, instant) {
+  view = name;
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === name);
+  const [pos, target] = viewPose(name);
+  if (instant || calm) { camera.position.copy(pos); controls.target.copy(target); controls.update(); tween = null; }
+  else tween = {p0:camera.position.clone(), p1:pos, t0:controls.target.clone(), t1:target, start:performance.now(), dur:750};
+  invalidate();
+}
+function limits() {
+  const lim = model.indoor ? 1.25 : Infinity;
+  controls.minAzimuthAngle = -lim; controls.maxAzimuthAngle = lim;
+  controls.minDistance = model.frame.r * .9; controls.maxDistance = model.frame.r * 6;
+  document.querySelector('[data-view="back"]').hidden = !!model.indoor;
+}
+
+function setNight(on) {
+  night = on;
+  scene.background = on ? skyEve : skyDay; scene.fog.color.set(on ? 0x2f3448 : 0xe6e8e4);
+  scene.environmentIntensity = on ? .18 : .7;
+  ground.material.color.set(on ? 0x4d4f55 : 0xd5d6cf);
+  for (const [l, i] of dayLights) l.intensity = i * (on ? .22 : 1);
+  eveLamp.intensity = on ? 22 : 0;
+  $('bNight').textContent = on ? 'День' : 'Вечер'; $('bNight').setAttribute('aria-pressed', on);
+  apply(false);
+}
+
+/* ---------- панель ---------- */
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function paintList() {
+  const list = $('list'), top = list.scrollTop; list.textContent = '';
+  list.append(el('h3', '', 'Комплектация'));
+  for (const [key, label] of model.options) {
+    const row = el('label', 'row'), box = el('input'); box.type = 'checkbox'; box.checked = state.on.has(key);
+    box.addEventListener('change', () => { box.checked ? state.on.add(key) : state.on.delete(key); apply(true); remember(); });
+    row.append(box, el('span', '', label)); list.append(row);
+  }
+  (model.variants || []).forEach((v, i) => {
+    list.append(el('h3', '', v.title));
+    const seg = el('div', 'seg');
+    v.list.forEach(([, label], k) => {
+      const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', state.variant[i] === k);
+      b.onclick = () => { state.variant[i] = k; apply(false); remember(); paintList(); };
+      seg.append(b);
+    });
+    list.append(seg);
+  });
+  model.colors.forEach((c, i) => {
+    list.append(el('h3', '', c.title));
+    const box = el('div', 'swatches');
+    c.list.forEach(([name, hex], k) => {
+      const b = el('button', 'sw'); b.type = 'button'; b.title = name; b.setAttribute('aria-label', `${c.title}: ${name}`); b.setAttribute('aria-pressed', state.color[i] === k);
+      b.style.background = c.mats[0] === 'BarrelWood' ? `linear-gradient(135deg, ${mix('#e3c79b', hex)}, ${mix('#b58a5c', hex)})` : hex;
+      b.onclick = () => { state.color[i] = k; apply(false); remember(); paintList(); };
+      box.append(b);
+    });
+    list.append(box, el('div', 'cap', c.list[state.color[i]][0]));
+  });
+  const yours = el('div', 'yours'); yours.append(el('b', '', 'Как это выглядит в рабочем каталоге'));
+  const ul = el('ul');
+  for (const t of ['Изделия заказчика: по его фото, чертежам и размерам.', 'Его цвета, материалы и комплектации. Цены можно показать или скрыть.', 'Одна ссылка: открывается на телефоне и компьютере, ставить ничего не нужно.']) ul.append(el('li', '', t));
+  yours.append(ul); list.append(yours);
+  list.scrollTop = top;
+}
+function mix(a, b) { const A = new THREE.Color(a), B = new THREE.Color(b); return '#' + new THREE.Color(A.r * B.r, A.g * B.g, A.b * B.b).getHexString(); }
+
+function paintCards() { for (const c of $('cards').children) c.setAttribute('aria-pressed', c.dataset.id === model.id); }
+for (const m of MODELS) {
+  const b = el('button', 'card'); b.type = 'button'; b.dataset.id = m.id;
+  const img = el('img'); img.src = `pictures/${m.id}.jpg`; img.alt = ''; img.loading = 'lazy'; img.width = 960; img.height = 600;
+  b.append(img, el('b', '', m.name), el('span', '', 'Условное изделие'));
+  b.onclick = () => choose(m);
+  $('cards').append(b);
+}
+
+async function choose(m, saved) {
+  const my = ++ticket;
+  model = m; state = saved || memory.get(m.id) || fresh(m);
+  $('mName').textContent = m.name; $('mSize').textContent = m.size;
+  paintCards(); paintList(); limits();
+  $('load').hidden = false; $('load').textContent = 'Загружаю 3D…';
+  try {
+    const data = await load(m.id);
+    if (my !== ticket) return;
+    if (current) scene.remove(current.root);
+    current = data; scene.add(data.root); anims.clear();
+    ground.visible = true;
+    apply(false); setView('three', true);
+    if (!calm) { const [pos] = viewPose('three'); camera.position.copy(pos).multiplyScalar(1.18).setY(pos.y * 1.25); setView('three'); }
+    remember(); $('load').hidden = true;
+  } catch (e) {
+    if (my !== ticket) return;
+    $('load').textContent = location.protocol === 'file:' ? 'Из файла 3D не открывается. Запустите «Открыть демо.bat» в папке демо.' : 'Не получилось загрузить модель. Обновите страницу.';
+  }
+}
+
+/* ---------- кнопки ---------- */
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { stopSpin(); setView(b.dataset.view); };
+$('bNight').onclick = () => setNight(!night);
+function stopSpin() { controls.autoRotate = false; $('bSpin').setAttribute('aria-pressed', false); }
+$('bSpin').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bSpin').setAttribute('aria-pressed', controls.autoRotate); tween = null; invalidate(); };
+controls.addEventListener('start', () => { tween = null; for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', false); });
+controls.addEventListener('change', invalidate);
+$('bReset').onclick = () => { state = fresh(model); apply(true); paintList(); remember(); setView('three'); };
+$('bLink').onclick = async () => {
+  const url = location.origin + location.pathname + stateHash();
+  try { await navigator.clipboard.writeText(url); $('copied').textContent = 'Ссылка скопирована: по ней откроется этот же вариант.'; }
+  catch (e) { $('copied').textContent = 'Скопируйте адрес из строки браузера: в нём уже записан этот вариант.'; }
+};
+if (CONTACT) { const a = $('bContact'); a.href = CONTACT; a.textContent = CONTACT_TEXT; a.target = '_blank'; a.rel = 'noopener'; a.hidden = false; }
+addEventListener('hashchange', () => { const r = readHash(); if (r && (r[0] !== model || stateHash() !== location.hash)) choose(r[0], r[1]); });
+
+/* ---------- размер и кадр ---------- */
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); invalidate();
+}
+new ResizeObserver(resize).observe(stage); resize();
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (tween) {
+    const k = Math.min(1, (now - tween.start) / tween.dur), e = ease(k);
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (k >= 1) tween = null; dirty = 90;
+  }
+  for (const [node, start] of anims) {
+    const k = Math.min(1, (now - start) / 420), e = 1 - Math.pow(1 - k, 3);
+    node.position.y = (1 - e) * .14; node.scale.setScalar(.97 + .03 * e);
+    if (k >= 1) { node.position.y = 0; node.scale.setScalar(1); anims.delete(node); } dirty = 90;
+  }
+  if (controls.autoRotate) dirty = 90;
+  if (dirty <= 0) return;
+  dirty--; controls.update(); renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+const first = readHash();
+choose(first ? first[0] : MODELS[0], first ? first[1] : null);
+</script>
+</body>
+</html>
