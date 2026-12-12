@@ -318,7 +318,7 @@ function mix(a, b) { const A = new THREE.Color(a), B = new THREE.Color(b); retur
 function paintCards() { for (const c of $('cards').children) c.setAttribute('aria-pressed', c.dataset.id === model.id); }
 for (const m of MODELS) {
   const b = el('button', 'card'); b.type = 'button'; b.dataset.id = m.id;
-  const img = el('img'); img.src = `pictures/${m.id}.jpg`; img.alt = ''; img.loading = 'lazy'; img.width = 960; img.height = 600;
+  const img = el('img'); img.src = `pictures/${m.id}.jpg`; img.alt = ''; img.width = 960; img.height = 600;
   b.append(img, el('b', '', m.name), el('span', '', 'Условное изделие'));
   b.onclick = () => choose(m);
   $('cards').append(b);
