@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="data:,">
 <meta property="og:title" content="Демо 3D-каталога продукции">
-<meta property="og:description" content="Три условных изделия: можно крутить, менять комплектацию и цвет.">
+<meta property="og:description" content="Условные изделия для примера: можно крутить, менять комплектацию и цвет.">
 <meta property="og:image" content="https://yessenaliev.github.io/demo-3d-katalog-zlb2g/pictures/igrovoy-kompleks.jpg">
 <title>Демо 3D-каталога продукции</title>
 <style>
@@ -88,7 +88,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <div id="app">
   <header id="top">
     <h1>Демо 3D-каталога продукции</h1>
-    <p>Три условных изделия для примера. Покрутите модель, поменяйте комплектацию и цвет.</p>
+    <p>Условные изделия для примера. Покрутите модель, поменяйте комплектацию и цвет.</p>
   </header>
 
   <nav id="models" aria-label="Изделия"><div id="cards"></div></nav>
@@ -134,7 +134,10 @@ const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- изделия. Все три условные: придуманы для примера ---------- */
+/* ---------- изделия. Все условные: придуманы для примера ---------- */
+const STOP_COLORS = [
+  {title:'Цвет каркаса', mats:['Frame'], list:[['Графит', '#2d3338'], ['Зелёный', '#245c46'], ['Синий', '#1f4773'], ['Белый', '#d9dad6']], def:0},
+  {title:'Цвет обшивки', mats:['Clad'], list:[['Светлый', '#c9c4b8'], ['Песочный', '#c3a477'], ['Голубой', '#8fb0c2'], ['Терракот', '#a8604a']], def:0}];
 const MODELS = [
   {id:'banya-bochka', name:'Баня-бочка', short:'Баня', size:'Длина 4 м, диаметр 2,2 м. Размеры типовые, для примера.',
    frame:{c:V(0, 1.45, .25), r:3.0},
@@ -154,7 +157,31 @@ const MODELS = [
    options:[['tall', 'Колонна под холодильник', 1], ['upper', 'Верхние шкафы с подсветкой', 1], ['hood', 'Вытяжка', 1], ['island', 'Остров с барными стульями', 1]],
    variants:[{title:'Столешница', list:[['top_wood', 'Дуб'], ['top_stone', 'Тёмный камень']], def:0}],
    colors:[
-     {title:'Цвет фасадов', mats:['KitchenFront'], list:[['Белый', '#e7e4dd'], ['Шалфей', '#9aa893'], ['Графит', '#3c4046'], ['Синий', '#2f4a66'], ['Терракот', '#b5654a'], ['Бежевый', '#cdbfa6']], def:0}]}
+     {title:'Цвет фасадов', mats:['KitchenFront'], list:[['Белый', '#e7e4dd'], ['Шалфей', '#9aa893'], ['Графит', '#3c4046'], ['Синий', '#2f4a66'], ['Терракот', '#b5654a'], ['Бежевый', '#cdbfa6']], def:0}]},
+  {id:'prorabskaya', name:'Контейнер-прорабская', short:'Прорабская', size:'Бытовка 6 × 2,45 м на базе контейнера. Условный пример.',
+   frame:{c:V(0, 1.1, .15), r:3.8},
+   options:[['shell', 'Крыша и передняя стена', 0], ['desk', 'Рабочее место', 1], ['meeting', 'Стол для планёрок', 1], ['storage', 'Стеллаж и шкаф', 1], ['bars', 'Решётки на окнах', 0], ['ac', 'Кондиционер', 1]],
+   colors:[
+     {title:'Цвет контейнера', mats:['Shell'], list:[['Синий', '#2f5d8a'], ['Белый', '#d9dad6'], ['Зелёный', '#2f6b4a'], ['Графит', '#4a5056'], ['Песочный', '#c3a477']], def:0},
+     {title:'Цвет каркаса', mats:['Frame'], list:[['Графит', '#33383d'], ['Красный', '#a8483c'], ['Белый', '#d9dad6']], def:0}]},
+  {id:'zhiloy', name:'Жилой контейнер', short:'Жилой', size:'Бытовка 6 × 2,45 м на 4 спальных места. Условный пример.',
+   frame:{c:V(0, 1.1, .15), r:3.8},
+   options:[['shell', 'Крыша и передняя стена', 0], ['bunk2', 'Вторая двухъярусная кровать', 1], ['table', 'Обеденный стол', 1], ['lockers', 'Шкафчики для одежды', 1], ['kitchen', 'Кухонный уголок', 1], ['bars', 'Решётки на окнах', 0], ['ac', 'Кондиционер', 0]],
+   colors:[
+     {title:'Цвет контейнера', mats:['Shell'], list:[['Белый', '#d9dad6'], ['Синий', '#2f5d8a'], ['Зелёный', '#2f6b4a'], ['Графит', '#4a5056'], ['Песочный', '#c3a477']], def:0},
+     {title:'Цвет каркаса', mats:['Frame'], list:[['Красный', '#a8483c'], ['Графит', '#33383d'], ['Белый', '#e4e4e0']], def:0}]},
+  {id:'otkrytaya', name:'Открытая остановка', short:'Открытая', size:'Крыша 4,3 × 1,65 м. Условный пример.',
+   frame:{c:V(.1, 1.3, 0), r:3.4},
+   options:[['sides', 'Боковые стенки', 1], ['bench', 'Скамья', 1], ['urn', 'Урна', 1], ['board', 'Стойка с маршрутами', 1], ['screen', 'Табло прибытия', 1], ['lamp', 'Подсветка крыши', 1]],
+   colors:STOP_COLORS},
+  {id:'teplaya', name:'Тёплая остановка', short:'Тёплая', size:'Крыша 6,4 × 2,25 м, тёплый зал и открытая часть. Условный пример.',
+   frame:{c:V(0, 1.3, 0), r:4.4},
+   options:[['bench_in', 'Скамья в зале', 1], ['heater', 'Обогрев и свет', 1], ['bench_out', 'Скамья снаружи', 1], ['screen', 'Табло прибытия', 1], ['camera', 'Камера', 1], ['urn', 'Урна', 1], ['solar', 'Солнечные панели', 0]],
+   colors:STOP_COLORS},
+  {id:'kiosk', name:'Остановка с киоском', short:'С киоском', size:'Крыша 6,4 × 2,25 м, киоск и зона ожидания. Условный пример.',
+   frame:{c:V(0, 1.3, 0), r:4.5},
+   options:[['bench', 'Скамья', 1], ['awning', 'Козырёк над окном', 1], ['sign', 'Вывеска', 1], ['terminal', 'Терминал', 0], ['urn', 'Урна', 1], ['board', 'Стойка с маршрутами', 1]],
+   colors:STOP_COLORS}
 ];
 const byId = Object.fromEntries(MODELS.map(m => [m.id, m]));
 const fresh = m => ({on:new Set(m.options.filter(o => o[2]).map(o => o[0])), variant:(m.variants || []).map(v => v.def), color:m.colors.map(c => c.def)});
