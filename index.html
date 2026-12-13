@@ -123,6 +123,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
 /* Куда ведёт кнопка связи. Пока пусто: кнопка не показывается. Пример: 'https://wa.me/7XXXXXXXXXX' */
@@ -139,17 +140,17 @@ const MODELS = [
    frame:{c:V(0, 1.45, .25), r:3.0},
    options:[['benches', 'Лавки на крыльце', 1], ['window', 'Окно в торце', 1], ['chimney', 'Печь с дымоходом', 1], ['lamp', 'Фонарь над входом', 1]],
    colors:[
-     {title:'Тон дерева', mats:['BarrelWood'], list:[['Сосна', '#ffffff'], ['Тик', '#dcae78'], ['Орех', '#a97447'], ['Серое дерево', '#9a968f']], def:1},
+     {title:'Тон дерева', mats:['BarrelWood'], list:[['Сосна', '#f4e2c8'], ['Тик', '#dcae78'], ['Орех', '#a97447'], ['Серое дерево', '#9a968f']], def:0},
      {title:'Цвет кровли', mats:['Shingle'], list:[['Зелёная', '#4d6b55'], ['Коричневая', '#6e4c3b'], ['Красная', '#8c3c34'], ['Графит', '#4b4e53']], def:0}],
    fixed:{BarrelTrim:'#8f6040'}},
   {id:'igrovoy-kompleks', name:'Детский игровой комплекс', short:'Игровой комплекс', size:'Башня 1,3 × 1,3 м, площадка на высоте 1,2 м. Размеры типовые, для примера.',
-   frame:{c:V(1.0, 1.25, .5), r:4.4},
+   frame:{c:V(.8, 1.0, .5), r:4.7},
    options:[['slide', 'Горка', 1], ['swing', 'Качели на двоих', 1], ['climb', 'Скалодром', 1], ['roof', 'Крыша башни', 1], ['sandbox', 'Песочница', 0]],
    colors:[
      {title:'Основной цвет', mats:['PlayMain'], list:[['Синий', '#2f7fbf'], ['Зелёный', '#3d9a5f'], ['Красный', '#d04a3a'], ['Графит', '#4b5560']], def:0},
      {title:'Второй цвет', mats:['PlayAccent'], list:[['Жёлтый', '#f2b61f'], ['Оранжевый', '#ef7d22'], ['Лайм', '#a8c93a'], ['Белый', '#f1efe9']], def:0}]},
   {id:'kuhnya', name:'Кухня с островом', short:'Кухня', size:'Прямая кухня 3 м, остров 1,7 × 0,9 м. Размеры типовые, для примера.',
-   frame:{c:V(0, 1.1, .9), r:2.9}, indoor:true,
+   frame:{c:V(.1, 1.0, .9), r:3.1}, indoor:true,
    options:[['tall', 'Колонна под холодильник', 1], ['upper', 'Верхние шкафы с подсветкой', 1], ['hood', 'Вытяжка', 1], ['island', 'Остров с барными стульями', 1]],
    variants:[{title:'Столешница', list:[['top_wood', 'Дуб'], ['top_stone', 'Тёмный камень']], def:0}],
    colors:[
@@ -162,7 +163,7 @@ const fresh = m => ({on:new Set(m.options.filter(o => o[2]).map(o => o[0])), var
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .82;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
 renderer.domElement.setAttribute('aria-label', '3D-модель изделия');
@@ -172,7 +173,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = !calm; controls.dampingFactor = .1; controls.enablePan = false; controls.autoRotateSpeed = 1.4;
 controls.maxPolarAngle = Math.PI / 2 - .04;
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
-scene.environmentIntensity = .7;
+scene.environmentIntensity = .55;
 
 function gradient(stops) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 512; const g = c.getContext('2d');
@@ -186,7 +187,7 @@ scene.fog = new THREE.Fog(0xe6e8e4, 40, 130);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({color:0xd5d6cf, roughness:1}));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -.045; ground.receiveShadow = true; scene.add(ground);
 
-scene.add(new THREE.HemisphereLight(0xe3edff, 0x8a8377, .8));
+scene.add(new THREE.HemisphereLight(0xe3edff, 0x8a8377, .6));
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.1); sun.position.set(7, 13, 10); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-9, right:9, top:9, bottom:-9, near:1, far:45}); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; scene.add(sun);
 for (const [c, i, p] of [[0xd4e0ff, 1.1, V(-9, 8, -12)], [0xffe4c8, .7, V(-14, 6, 4)]]) { const l = new THREE.DirectionalLight(c, i); l.position.copy(p); scene.add(l); }
@@ -213,6 +214,7 @@ const remember = () => { memory.set(model.id, state); history.replaceState(null,
 
 /* ---------- загрузка моделей ---------- */
 const loader = new GLTFLoader();
+loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
 function load(id) {
   if (!cache.has(id)) cache.set(id, loader.loadAsync(`models/${id}.glb`).then(g => {
     const root = g.scene, parts = {}, mats = {};
@@ -247,7 +249,7 @@ function apply(animate) {
 const VIEWS = {three:[.62, .30], front:[0, .10], side:[Math.PI / 2, .10], back:[Math.PI - .55, .26], top:[.001, 1.42]};
 function viewPose(name) {
   const [az, el] = VIEWS[name], f = model.frame, aspect = camera.aspect || 1;
-  const dist = f.r * 2.3 * Math.max(1, 1.15 / aspect);
+  const dist = f.r * 2.3 * Math.max(1, 1.4 / aspect);
   return [V(f.c.x + dist * Math.sin(az) * Math.cos(el), f.c.y + dist * Math.sin(el), f.c.z + dist * Math.cos(az) * Math.cos(el)), f.c.clone()];
 }
 function setView(name, instant) {
@@ -268,7 +270,7 @@ function limits() {
 function setNight(on) {
   night = on;
   scene.background = on ? skyEve : skyDay; scene.fog.color.set(on ? 0x2f3448 : 0xe6e8e4);
-  scene.environmentIntensity = on ? .18 : .7;
+  scene.environmentIntensity = on ? .18 : .55;
   ground.material.color.set(on ? 0x4d4f55 : 0xd5d6cf);
   for (const [l, i] of dayLights) l.intensity = i * (on ? .22 : 1);
   eveLamp.intensity = on ? 22 : 0;
