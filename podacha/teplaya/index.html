@@ -38,25 +38,80 @@ const {scene, camera, renderer, composer} = st;
 st.setLook(look({top:'#0a1226', hor:'#3a4466', gnd:'#6d7890', fog:'#27304b', keyI:.5, keyC:'#a9bbff', keyP:[-5, 10, 7], rimI:.7, rimC:'#7f9bff', envI:.16, fillI:.55, fillC:'#7480a8', exp:1.2, bloom:.35, groundC:'#a8b4c8', fogNear:8, fogFar:50, lamp:1}));
 const snow = particles({count:2600, area:[34, 12, 28], speed:.7, size:.055, color:0xffffff, opacity:.9, drift:.25}); snow.position.set(0, 0, 3); scene.add(snow);
 
-/* тепловое поле: зал тёплый, снаружи мороз, у обогревателя жарче */
-const thermal = new THREE.ShaderMaterial({
-  uniforms:{hall:{value:new THREE.Vector4(0, 0, 1.6, 1.2)}, heat:{value:new THREE.Vector3()}},
-  vertexShader:'varying vec3 w;varying vec3 n;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}',
-  fragmentShader:`varying vec3 w;varying vec3 n;uniform vec4 hall;uniform vec3 heat;
-  vec3 ramp(float t){vec3 c0=vec3(.02,0.,.12),c1=vec3(.28,0.,.45),c2=vec3(.75,.1,.25),c3=vec3(1.,.5,.05),c4=vec3(1.,.9,.3),c5=vec3(1.);
-    if(t<.2)return mix(c0,c1,t/.2);if(t<.45)return mix(c1,c2,(t-.2)/.25);if(t<.65)return mix(c2,c3,(t-.45)/.2);if(t<.85)return mix(c3,c4,(t-.65)/.2);return mix(c4,c5,(t-.85)/.15);}
-  void main(){vec2 d=abs(w.xz-hall.xy)/hall.zw;float inside=1.-smoothstep(.85,1.2,max(d.x,d.y));float up=smoothstep(0.,2.6,w.y);
-    float hs=exp(-distance(w,heat)*1.1);float f=.5+.5*abs(dot(normalize(n),normalize(cameraPosition-w)));float T=-25.+(40.*inside*(.7+.3*up)+38.*hs)*(.55+.45*f)+9.*inside*(1.-f);
-    gl_FragColor=vec4(ramp(clamp((T+25.)/90.,0.,1.)),1.);}`
-});
+/* тепловое поле: у каждого материала своя температура и своя «излучательность»; зал тёплый, снаружи мороз, над обогревателем поднимается тёплый воздух */
+const U = {hall:{value:new THREE.Vector4(0, 0, 1.6, 1.2)}, heat:{value:new THREE.Vector3()}, seat:{value:new THREE.Vector3(0, -9, 0)}, time:{value:0}};
+const TVERT = 'varying vec3 w;varying vec3 n;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}';
+const TFRAG = `varying vec3 w;varying vec3 n;uniform vec4 hall;uniform vec3 heat,seat,prm;uniform float time;
+float hs(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){return .5*vn(p)+.25*vn(p*2.1)+.125*vn(p*4.3)+.0625*vn(p*8.7);}
+vec3 ramp(float t){
+  vec3 c0=vec3(.01,0.,.07),c1=vec3(.16,0.,.36),c2=vec3(.45,.02,.5),c3=vec3(.78,.1,.32),c4=vec3(.98,.34,.07),c5=vec3(1.,.68,.06),c6=vec3(1.,.93,.45),c7=vec3(1.);
+  float x=clamp(t,0.,1.)*7.;
+  if(x<1.)return mix(c0,c1,x);if(x<2.)return mix(c1,c2,x-1.);if(x<3.)return mix(c2,c3,x-2.);if(x<4.)return mix(c3,c4,x-3.);if(x<5.)return mix(c4,c5,x-4.);if(x<6.)return mix(c5,c6,x-5.);return mix(c6,c7,x-6.);}
+float air(vec3 p){
+  vec2 d=abs(p.xz-hall.xy)/hall.zw;float inside=1.-smoothstep(.85,1.25,max(d.x,d.y));
+  float t=mix(-25.,13.+8.*smoothstep(.2,2.6,p.y),inside);
+  float up=max(p.y-heat.y,0.);vec2 dh=p.xz-heat.xz;float rad=.4+.45*up;
+  float plume=exp(-dot(dh,dh)/(rad*rad))*exp(-up*.55)*smoothstep(-.4,.1,p.y-heat.y);
+  plume*=.55+.9*fbm(vec3(p.xz*2.6,p.y*1.4-time*.7));
+  return t+46.*plume+24.*exp(-distance(p,heat)*1.0);
+}
+void main(){
+  vec3 N=normalize(n),V=normalize(cameraPosition-w);float f=abs(dot(N,V));
+  float A=air(w),mn=fbm(w*7.);float T;float ty=prm.z;
+  if(ty<.5){T=mix(prm.x,A,prm.y)+3.5*(mn-.5);}
+  else if(ty<1.5){ /* стекло: холодное, отражает тёплый зал */
+    float refl=pow(1.-f,2.5);T=mix(prm.x,A,prm.y)+9.*refl+5.*(mn-.5)+4.*smoothstep(.55,.95,sin(w.x*1.3+w.y*2.1+3.)*.5+.5)*(1.-f);}
+  else if(ty<2.5){ /* обогреватель: решётка и неравномерный нагрев */
+    float g=smoothstep(.2,.8,sin(w.y*70.+fbm(w*3.)*2.)*.5+.5);T=52.+16.*g+18.*(mn-.5)+10.*smoothstep(.4,0.,f);}
+  else if(ty<3.5){T=prm.x+5.*(mn-.5);}
+  else if(ty<4.5){ /* снег и плитка: холодно, но тёплый след у зала */
+    float spill=smoothstep(2.3,.0,distance(w.xz,hall.xy))*.5;T=mix(prm.x,A,prm.y+spill*.4)+4.*(fbm(w*3.)-.5);}
+  else if(ty<5.5){float h=clamp(normalize(w).y,0.,1.);T=-46.+22.*pow(1.-h,2.)+3.*fbm(w*.04);}
+  else { /* дерево: волокна и тёплое пятно на сиденье */
+    float grain=fbm(vec3(w.x*5.,w.y*40.,w.z*40.))-.5;
+    float sd=distance(w.xz,seat.xz)+abs(w.y-seat.y)*.6;T=mix(prm.x,A,prm.y)+4.5*grain+9.*exp(-sd*sd*1.4)+2.*(mn-.5);}
+  T-=2.5*(1.-f)*step(.5,ty)*step(ty,1.5);
+  T-=2.2*smoothstep(.96,1.,fract(w.x*1.7))*step(ty,.5)+1.8*smoothstep(.97,1.,fract(w.y*2.2))*step(ty,.5);
+  gl_FragColor=vec4(ramp((T+25.)/80.),ty>.5&&ty<1.5?.3:1.);
+}`;
+const TTABLE = { /* имя материала: [базовая T °C, доля комнатной T, тип] */
+  Glass:[-10, .35, 1], Frame:[-21, .45, 0], Steel:[-22, .4, 0], RoofMetal:[-24, .12, 0], Black:[-20, .45, 0], White:[-12, .65, 0],
+  Clad:[0, .82, 0], Seam:[-20, .4, 0], Paving:[-23, .25, 4], Wood:[2, .85, 6], Led:[30, 0, 3], ScreenText:[38, 0, 3], Screen:[24, 0, 3]
+};
+const tmats = new Map();
+function thermalFor(mat, mesh) {
+  let isHeater = false; for (let o = mesh; o; o = o.parent) if (o.name === 'part_heater') isHeater = true;
+  const key = mesh === st.ground ? '__ground' : mat === st.skyMat ? '__sky' : isHeater ? '__heater' : mat.name;
+  if (tmats.has(key)) return tmats.get(key);
+  const p = key === '__ground' ? [-24, .06, 4] : key === '__sky' ? [0, 0, 5] : key === '__heater' ? [0, 0, 2] : (TTABLE[key] || [-20, .4, 0]);
+  const m = new THREE.ShaderMaterial({uniforms:{hall:U.hall, heat:U.heat, seat:U.seat, time:U.time, prm:{value:new THREE.Vector3(...p)}}, vertexShader:TVERT, fragmentShader:TFRAG, side:mat.side, transparent:p[2] === 1, depthWrite:p[2] !== 1});
+  tmats.set(key, m); return m;
+}
 let rtT = null;
 const lens = new ShaderPass({
-  uniforms:{tDiffuse:{value:null}, tThermal:{value:null}, c:{value:new THREE.Vector2(.5, .5)}, r:{value:0}, aspect:{value:1}, on:{value:1}},
+  uniforms:{tDiffuse:{value:null}, tThermal:{value:null}, c:{value:new THREE.Vector2(.5, .5)}, r:{value:0}, aspect:{value:1}, on:{value:1}, res:{value:new THREE.Vector2(1, 1)}, time:{value:0}},
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying vec2 vUv;uniform sampler2D tDiffuse,tThermal;uniform vec2 c;uniform float r,aspect,on;void main(){vec4 a=texture2D(tDiffuse,vUv),b=texture2D(tThermal,vUv);float d=length((vUv-c)*vec2(aspect,1.));float m=(1.-smoothstep(r-.004,r,d))*on;float ring=smoothstep(r-.008,r-.004,d)*(1.-smoothstep(r-.001,r+.002,d))*on;gl_FragColor=mix(a,b,m)+vec4(ring*.55);}'
+  fragmentShader:`varying vec2 vUv;uniform sampler2D tDiffuse,tThermal;uniform vec2 c,res;uniform float r,aspect,on,time;
+  float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+  void main(){
+    vec4 a=texture2D(tDiffuse,vUv);vec2 px=1.4/res;
+    vec3 b=texture2D(tThermal,vUv).rgb*.36+(texture2D(tThermal,vUv+vec2(px.x,0.)).rgb+texture2D(tThermal,vUv-vec2(px.x,0.)).rgb+texture2D(tThermal,vUv+vec2(0.,px.y)).rgb+texture2D(tThermal,vUv-vec2(0.,px.y)).rgb)*.16;
+    vec2 q=(vUv-c)*vec2(aspect,1.)/max(r,1e-4);float d=length(q);
+    float m=(1.-smoothstep(.985,1.,d))*on;
+    b*=1.-.28*smoothstep(.55,1.,d);
+    b+=(h(vUv*res+fract(time))-.5)*.032+(h(vec2(floor(vUv.y*res.y*.5),floor(time*30.)))-.5)*.01;
+    b*=.96+.04*sin(vUv.y*res.y*1.6);
+    float ring=smoothstep(.975,.985,d)*(1.-smoothstep(.995,1.,d))*on;
+    float cx=step(abs(q.x),.006)*step(.07,abs(q.y))*step(abs(q.y),.17)+step(abs(q.y),.006)*step(.07,abs(q.x))*step(abs(q.x),.17);
+    float dot_=1.-smoothstep(.012,.02,d);
+    float tick=step(abs(q.x),.004)*step(.9,abs(q.y))*step(abs(q.y),.96)+step(abs(q.y),.004)*step(.9,abs(q.x))*step(abs(q.x),.96);
+    vec3 col=mix(a.rgb,b,m)+vec3(ring*.5)+vec3((cx+tick)*.8+dot_*.3)*m;
+    gl_FragColor=vec4(col,1.);}`
 });
 composer.insertPass(lens, composer.passes.length - 1);
-st.onResize = () => { const s = renderer.getDrawingBufferSize(new THREE.Vector2()); rtT?.dispose(); rtT = new THREE.WebGLRenderTarget(s.x, s.y, {type:THREE.HalfFloatType}); lens.uniforms.aspect.value = st.W / st.H; };
+st.onResize = () => { const s = renderer.getDrawingBufferSize(new THREE.Vector2()); rtT?.dispose(); rtT = new THREE.WebGLRenderTarget(s.x, s.y, {type:THREE.HalfFloatType}); lens.uniforms.aspect.value = st.W / st.H; lens.uniforms.res.value.set(s.x, s.y); };
 st.onResize();
 
 const ctl = new OrbitControls(camera, renderer.domElement);
@@ -67,11 +122,11 @@ renderer.domElement.addEventListener('pointerdown', () => { ctl.autoRotate = fal
 let hallC = V(0, 1.2, 0), size = 1, want = 1, follow = false; const mouse = new THREE.Vector2(.5, .5);
 st.load('../models/teplaya.glb').then(m => {
   const hb = new THREE.Box3().setFromObject(m.parts.heater || m.root), hc = hb.getCenter(new THREE.Vector3());
-  thermal.uniforms.heat.value.copy(hc);
+  U.heat.value.copy(hc); if (m.parts.bench_in) { const sb = new THREE.Box3().setFromObject(m.parts.bench_in).getCenter(new THREE.Vector3()); U.seat.value.set(sb.x, sb.y + .1, sb.z); }
   const l = st.addLamp(hc.clone().add(V(0, .6, .3)), 0xffbe7a, 7); l.userData.max = 6;
   const bb = new THREE.Box3().setFromObject(m.root);
   /* зал: сторона, где стоит обогреватель; ширина зала около трети длины крыши */
-  const side = Math.sign(hc.x) || -1; thermal.uniforms.hall.value.set(hc.x, (bb.min.z + bb.max.z) / 2, 1.9, (bb.max.z - bb.min.z) / 2 + .25);
+  const side = Math.sign(hc.x) || -1; U.hall.value.set(hc.x, (bb.min.z + bb.max.z) / 2, 1.9, (bb.max.z - bb.min.z) / 2 + .25);
   hallC = V(hc.x, 1.2, (bb.min.z + bb.max.z) / 2);
   window.__hall = [hc.toArray(), bb.min.toArray(), bb.max.toArray()];
   st.start(tick);
@@ -84,10 +139,11 @@ const hide = [];
 
 st.render = () => {
   if (size > .01) {
-    scene.overrideMaterial = thermal; snow.visible = false; st.skyMat.visible = true;
-    const bg = scene.fog; scene.fog = null;
+    const saved = []; snow.visible = false; const bg = scene.fog; scene.fog = null;
+    scene.traverse(o => { if (o.isMesh && o.material) { saved.push([o, o.material]); o.material = thermalFor(o.material, o); } });
     renderer.setRenderTarget(rtT); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
-    scene.overrideMaterial = null; snow.visible = true; scene.fog = bg;
+    for (const [o, m] of saved) o.material = m;
+    snow.visible = true; scene.fog = bg;
     lens.uniforms.tThermal.value = rtT.texture;
   }
   composer.render();
@@ -99,7 +155,7 @@ function tick(dt, now) {
   const p = hallC.clone().project(camera);
   const tgt = follow ? mouse : new THREE.Vector2(p.x * .5 + .5, p.y * .5 + .5);
   lens.uniforms.c.value.lerp(tgt, SNAP ? 1 : 1 - Math.exp(-dt * 10));
-  snow.userData.step(dt);
+  U.time.value = lens.uniforms.time.value = now / 1000; snow.userData.step(dt);
   $('legend').style.opacity = size > .3 ? 1 : 0;
   if (ctl.autoRotate) { const az = ctl.getAzimuthalAngle(); if (az > .75) ctl.autoRotateSpeed = Math.abs(ctl.autoRotateSpeed); if (az < -.75) ctl.autoRotateSpeed = -Math.abs(ctl.autoRotateSpeed); }
   ctl.update();
