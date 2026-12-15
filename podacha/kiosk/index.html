@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Остановка с киоском: ваш бренд</title>
+<link rel="stylesheet" href="../ui.css">
+<style>
+.title h1{font-size:clamp(24px,3.1vw,46px)}
+.title{max-width:min(23rem,60vw)}
+#panel{position:absolute;right:max(24px,4vw);bottom:max(28px,5vh);width:min(300px,86vw);display:flex;flex-direction:column;gap:14px}
+#panel label{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);display:block;margin-bottom:6px}
+#panel input[type=text]{width:100%;background:rgba(10,12,16,.55);border:1px solid var(--line);color:var(--ink);padding:11px 12px;font:inherit;font-size:16px;letter-spacing:.04em;backdrop-filter:blur(8px);outline:none}
+#panel input[type=text]:focus{border-color:var(--ink)}
+#panel .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+#panel .file{font-size:12px;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--line);padding:9px 12px;cursor:pointer;background:rgba(10,12,16,.55);backdrop-filter:blur(8px)}
+#panel .file:hover{border-color:var(--ink)}
+@media(max-width:760px){#panel{left:16px;right:16px;width:auto;bottom:max(14px,2vh);gap:10px}.title{top:68px;bottom:auto;max-width:86vw;text-shadow:0 1px 14px rgba(0,0,0,.7)}}
+body:before{content:'';position:fixed;left:0;right:0;top:0;height:46vh;background:linear-gradient(rgba(8,12,20,.6),transparent);pointer-events:none;z-index:1}
+@media(min-width:761px){body:before{height:30vh;background:linear-gradient(rgba(8,12,20,.35),transparent)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель остановки с киоском"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <a id="cLink" class="topbtn" style="text-decoration:none" target="_blank" rel="noopener">Показать так ваше изделие</a>
+  <div class="title"><div class="n">Остановка и киоск в одном модуле</div><h1>Остановка с вашим именем</h1><p>Впишите название компании, выберите цвет, добавьте логотип. Изделие примерит ваш бренд.</p></div>
+  <div id="panel">
+    <div><label for="nm">Название на вывеске</label><input id="nm" type="text" maxlength="22" value="ВАША КОМПАНИЯ" autocomplete="off"></div>
+    <div><label>Цвет бренда</label><div class="row" id="cols"></div></div>
+    <div class="row"><label class="file" for="lg" style="margin:0">Свой логотип<input id="lg" type="file" accept="image/*" hidden></label></div>
+  </div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, look, wireCommon, V, $, clamp, mix, SNAP, calm} from '../engine.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const st = createStage({env:'day', ground:'asphalt', shadow:9, bias:1.2, fov:32});
+const {scene, camera, renderer} = st;
+st.setLook(look({top:'#3a6aa6', hor:'#b6cbe0', gnd:'#6b6d6e', fog:'#b6cbe0', keyI:3.6, keyC:'#fff4e0', keyP:[-5, 11, 9], rimI:.9, rimC:'#d6e4ff', envI:.85, fillI:.6, fillC:'#b8cdea', exp:1, bloom:.07, groundC:'#a0a1a2', fogNear:30, fogFar:110}));
+/* мягкий городской фон из силуэтов зданий */
+for (let i = 0; i < 14; i++) { const w = 6 + Math.random() * 6, h = 7 + Math.random() * 14, b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.58, .07, .6 + Math.random() * .15), roughness:.95})); b.position.set(-60 + i * 9.4, h / 2 - .05, -16 - Math.random() * 3); scene.add(b); }
+const road = new THREE.Mesh(new THREE.PlaneGeometry(120, 7), new THREE.MeshStandardMaterial({color:0x34363a, roughness:.9})); road.rotation.x = -Math.PI / 2; road.position.set(0, -.04, 9); road.receiveShadow = true; scene.add(road);
+
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.enableDamping = !calm; ctl.enablePan = false; ctl.minDistance = 4; ctl.maxDistance = 16; ctl.minAzimuthAngle = -1.1; ctl.maxAzimuthAngle = 1.1; ctl.maxPolarAngle = Math.PI / 2 - .04; ctl.autoRotate = !calm; ctl.autoRotateSpeed = .5;
+renderer.domElement.addEventListener('pointerdown', () => { ctl.autoRotate = false; });
+
+const COLS = [['#d4a017', 'Золото'], ['#c8372d', 'Красный'], ['#1f6fb8', 'Синий'], ['#2f8f5b', 'Зелёный'], ['#e5e5e0', 'Белый'], ['#1d1f22', 'Графит']];
+let color = COLS[2][0], name = 'ВАША КОМПАНИЯ', logo = null, signMesh = null, signMat = null, awning = null, accentMat = null;
+const cv = document.createElement('canvas'); cv.width = 1792; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+function lum(c) { const k = new THREE.Color(c); return .2126 * k.r + .7152 * k.g + .0722 * k.b; }
+function draw() {
+  const g = cv.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1792, 256);
+  const dark = lum(color) < .3 || (lum(color) < .5 && false), fg = lum(color) > .45 ? '#15181c' : '#ffffff';
+  g.strokeStyle = fg; g.globalAlpha = .35; g.lineWidth = 5; g.strokeRect(14, 14, 1764, 228); g.globalAlpha = 1;
+  g.fillStyle = fg; g.textBaseline = 'middle';
+  let x = 896, w = 1560;
+  if (logo) { const h = 190, s = Math.min(h / logo.height, 220 / logo.width), lw = logo.width * s, lh = logo.height * s; g.drawImage(logo, 60, 128 - lh / 2, lw, lh); x = 60 + lw + 30 + (1792 - 60 - lw - 30 - 40) / 2; w = 1792 - 60 - lw - 30 - 40; }
+  g.textAlign = 'center'; let fs = 120; g.font = `700 ${fs}px "Segoe UI",Arial,sans-serif`;
+  const t = name.trim() || ' '; while (g.measureText(t).width > w && fs > 28) { fs -= 4; g.font = `700 ${fs}px "Segoe UI",Arial,sans-serif`; }
+  g.fillText(t, x, 132); tex.needsUpdate = true;
+}
+function paint() {
+  draw();
+  if (accentMat) { accentMat.color.set(color); }
+  [...$('cols').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.c === color));
+}
+for (const [c, n] of COLS) { const b = document.createElement('button'); b.className = 'sw'; b.type = 'button'; b.dataset.c = c; b.style.background = c; b.title = n; b.setAttribute('aria-label', n); b.onclick = () => { color = c; paint(); }; $('cols').append(b); }
+$('nm').addEventListener('input', e => { name = e.target.value; paint(); });
+$('lg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => { logo = img; paint(); }; img.src = URL.createObjectURL(f); });
+wireCommon('Остановка с киоском');
+
+st.load('../models/kiosk.glb').then(m => {
+  accentMat = m.mats.Accent;
+  /* вывеска: плашка над деталью part_sign, лицом наружу (в сторону +z) */
+  const sp = m.parts.sign, bb = new THREE.Box3().setFromObject(sp), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  window.__sign = {min:bb.min.toArray(), max:bb.max.toArray(), size:sz.toArray(), c:c.toArray(), ctr:new THREE.Box3().setFromObject(m.root).getCenter(new THREE.Vector3()).toArray(), all:new THREE.Box3().setFromObject(m.root).getSize(new THREE.Vector3()).toArray()};
+  const w = Math.max(sz.x, sz.z) * .96, h = w * 256 / 1792;
+  signMat = new THREE.MeshStandardMaterial({map:tex, roughness:.5, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:.18});
+  signMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signMat); signMesh.castShadow = false;
+  const alongX = sz.x >= sz.z;
+  signMesh.position.set(c.x, c.y, alongX ? bb.max.z + .012 : c.z); if (!alongX) { signMesh.position.x = bb.max.x + .012; signMesh.rotation.y = Math.PI / 2; }
+  scene.add(signMesh);
+  paint(); st.start(tick);
+}).catch(st.fail);
+
+const R = 11; camera.position.set(R * Math.sin(.4), 2.0 + R * Math.sin(.12), R * Math.cos(.4)); ctl.target.set(0, 1.3, 0);
+function tick() { if (ctl.autoRotate) { const az = ctl.getAzimuthalAngle(); if (az > .8) ctl.autoRotateSpeed = Math.abs(ctl.autoRotateSpeed); if (az < -.8) ctl.autoRotateSpeed = -Math.abs(ctl.autoRotateSpeed); } ctl.update(); }
+</script>
+</body>
+</html>

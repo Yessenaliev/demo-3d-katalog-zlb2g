@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Баня-бочка: один день в 3D</title>
+<link rel="stylesheet" href="../ui.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="scrolly">
+<canvas id="gl" aria-label="3D-модель бани-бочки"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="scroller"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <div id="bar"><i></i></div>
+  <section class="chap" data-a="0.00" data-b="0.17"><div class="n">06:40</div><h2>Баня-бочка</h2><p>Длина 4 м, диаметр 2,2 м. Один день у воды, от рассвета до вечерней топки. Изделие условное, показано как пример.</p></section>
+  <section class="chap" data-a="0.22" data-b="0.45"><div class="n">13:00</div><h2>Днём</h2><p>Лавки на крыльце, окно в торце, дымоход. Покупатель видит бочку при дневном свете, а не на белом фоне.</p></section>
+  <section class="chap" data-a="0.52" data-b="0.72"><div class="n">19:30</div><h2>На закате</h2><p>Дерево меняет цвет вместе со светом. По фото этого не передать.</p></section>
+  <section class="chap" data-a="0.80" data-b="1.02"><div class="n">22:00</div><h2>Вечер у печи</h2><p>Фонарь над входом, дым из трубы. Выберите тон дерева ниже.</p></section>
+  <div id="hint">Прокрутите вниз</div>
+  <div class="dock r" id="dock" style="opacity:0;pointer-events:none"><div class="nm" id="cname"></div><div class="sw" id="sw"></div></div>
+  <div class="cta" id="cta" style="opacity:0;pointer-events:none"><a id="cLink" target="_blank" rel="noopener">Показать так ваше изделие</a><small>Только сообщения в WhatsApp, без звонков</small></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, scrollTime, rail, look, mixLook, wireCommon, chapters, particles, V, $, sstep, clamp, SNAP} from '../engine.js';
+
+const WOOD = [['Сосна', '#f4e2c8'], ['Тик', '#dcae78'], ['Орех', '#a97447'], ['Серое дерево', '#9a968f']];
+let wood = 0;
+
+const st = createStage({env:'day', ground:'grass', shadow:9, bias:1.25});
+const {scene, camera} = st;
+
+/* время суток: четыре «лука» */
+const DAWN = look({top:'#2c3d63', hor:'#e7a47c', gnd:'#2d3427', fog:'#b98f7c', glow:.9, keyI:1.9, keyC:'#ffb788', keyP:[-11, 3.2, 8], rimI:.7, rimC:'#93abff', envI:.38, fillI:.45, fillC:'#9fb0d8', exp:1.1, bloom:.18, groundC:'#b9a79a', fogNear:18, fogFar:70});
+const NOON = look({top:'#4a83c8', hor:'#c9dff0', gnd:'#7c8c70', fog:'#c4d6e6', glow:0, keyI:3.5, keyC:'#fff6e4', keyP:[-5, 13, 7], rimI:.9, rimC:'#d6e4ff', envI:.9, fillI:.6, fillC:'#b8cdea', exp:.95, bloom:.08, groundC:'#ffffff', fogNear:28, fogFar:95});
+const DUSK = look({top:'#27315a', hor:'#e47a3f', gnd:'#2d2a28', fog:'#9d6c5a', glow:1.1, keyI:2.5, keyC:'#ff9a5a', keyP:[11, 3.4, 7], rimI:.9, rimC:'#7f9bff', envI:.34, fillI:.5, fillC:'#9c8aa8', exp:1.08, bloom:.26, groundC:'#c4a794', fogNear:18, fogFar:70});
+const NIGHT = look({top:'#050a18', hor:'#1b2845', gnd:'#0c0f12', fog:'#10182a', glow:0, keyI:.5, keyC:'#a9bbff', keyP:[-4, 9, 6], rimI:.5, rimC:'#7f9bff', envI:.14, fillI:.5, fillC:'#5a6e9a', exp:1.12, bloom:.3, groundC:'#5c6a66', fogNear:14, fogFar:60, lamp:1});
+const STOPS = [DAWN, NOON, DUSK, NIGHT];
+function lookAt(u) { const x = clamp(u) * 3, i = Math.min(2, Math.floor(x)); return mixLook(STOPS[i], STOPS[i + 1], sstep(0, 1, x - i)); }
+
+/* лес по краю площадки: узкие тёмные ели, ярусами, далеко, чтобы читались как силуэт */
+const NT = 90, trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 3.4, 8), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), NT * 4);
+{ const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(); let n = 0;
+  for (let i = 0; i < NT; i++) {
+    const a = Math.random() * Math.PI * 2, r = 17 + Math.random() * 30, h = 1 + Math.random() * 1.1, x = Math.cos(a) * r, z = Math.sin(a) * r, hue = .30 + Math.random() * .05, lig = .05 + Math.random() * .05;
+    for (let t = 0; t < 4; t++) {
+      const w = (1.5 - t * .3) * h * .75;
+      m.compose(V(x, (1.5 + t * 1.55) * h, z), q, V(w, h * .95, w)); trees.setMatrixAt(n, m); trees.setColorAt(n, c.setHSL(hue, .28, lig)); n++;
+    }
+  } }
+trees.castShadow = false; trees.receiveShadow = false; scene.add(trees);
+
+/* мягкая текстура для дыма */
+const puff = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+let smoke = null, lampLight = null;
+
+st.load('../models/banya-bochka.glb').then(m => {
+  const bb = new THREE.Box3().setFromObject(m.parts.chimney || m.root), top = bb.getCenter(new THREE.Vector3()); top.y = bb.max.y;
+  smoke = particles({count:90, area:[.35, 4.2, .35], speed:.55, size:.9, color:0xe8e6e0, opacity:.32, drift:.35, rise:true});
+  smoke.material.map = puff; smoke.position.set(top.x - .17, top.y, top.z - .17); scene.add(smoke);
+  const lb = new THREE.Box3().setFromObject(m.parts.lamp || m.root), lc = lb.getCenter(new THREE.Vector3());
+  lampLight = st.addLamp(lc.clone().add(V(0, -.1, .25)), 0xffb36b, 8); lampLight.userData.max = 4.5;
+  paint(); st.start(tick);
+}).catch(st.fail);
+
+function paint() {
+  const m = st.model; if (!m) return;
+  m.mats.BarrelWood?.color.set(WOOD[wood][1]); $('cname').textContent = 'Тон дерева · ' + WOOD[wood][0];
+  for (const b of $('sw').children) b.setAttribute('aria-pressed', +b.dataset.i === wood);
+}
+WOOD.forEach(([n, hex], i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.title = n; b.setAttribute('aria-label', 'Тон дерева: ' + n);
+  b.style.background = `linear-gradient(135deg, ${hex}, ${new THREE.Color(hex).multiplyScalar(.7).getStyle()})`; b.onclick = () => { wood = i; paint(); }; $('sw').append(b); });
+wireCommon('Баня-бочка');
+
+const S = scrollTime();
+const cam = rail([
+  [V(-8.8, 1.1, 9.6), V(0, 1.45, .3)],
+  [V(-5.6, 1.5, 8.2), V(0, 1.4, .3)],
+  [V(4.8, 2.4, 8.4), V(0, 1.3, .3)],
+  [V(8.8, 1.6, 4.0), V(0, 1.3, .3)],
+  [V(8.4, 1.4, -4.8), V(0, 1.3, 0)],
+  [V(3.6, 1.55, 7.6), V(0, 1.4, 1.2)]
+]);
+function tick(dt, now) {
+  const u = S.tick(dt), l = lookAt(u);
+  st.skyMat.uniforms.sun.value.set(l.keyP[0], l.keyP[2]);
+  st.setLook(l);
+  trees.material.color.set(l.groundC).multiplyScalar(.9);
+  cam(u, camera, true, now);
+  if (smoke) { smoke.userData.step(dt); smoke.material.opacity = .22 + .22 * sstep(.45, 1, u) + .15 * (1 - sstep(.05, .2, u)) * 0; }
+  chapters(u);
+  const end = u > .86; for (const id of ['dock', 'cta']) { const e = $(id); e.style.opacity = end ? 1 : 0; e.style.pointerEvents = end ? 'auto' : 'none'; }
+}
+window.__s = S;
+</script>
+</body>
+</html>

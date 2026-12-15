@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Тёплая остановка: тепловизор</title>
+<link rel="stylesheet" href="../ui.css">
+<style>
+.title h1{font-size:clamp(24px,3.1vw,46px)}
+.title{max-width:min(25rem,60vw)}
+#legend{position:absolute;right:max(24px,4vw);bottom:calc(max(28px,5vh) + 64px);width:min(260px,60vw);transition:opacity .4s}
+#legend i{display:block;height:8px;background:linear-gradient(90deg,#05001f,#470073 20%,#bf1a40 45%,#ff8000 65%,#ffe64d 85%,#fff)}
+#legend div{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;letter-spacing:.08em;color:var(--dim)}
+#legend small{display:block;margin-bottom:8px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+#sw2{position:absolute;right:max(24px,4vw);bottom:max(28px,5vh)}
+@media(max-width:760px){#legend{left:24px;right:auto;bottom:calc(max(18px,3vh) + 64px)}#sw2{left:50%;right:auto;transform:translateX(-50%);bottom:max(18px,3vh)}.title{bottom:max(190px,27vh);max-width:86vw}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель тёплой остановки зимней ночью"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <a id="cLink" class="topbtn" style="text-decoration:none" target="_blank" rel="noopener">Показать так ваше изделие</a>
+  <div class="title"><div class="n">Крыша 6,4 × 2,25 м · тёплый зал</div><h1>Тёплая остановка зимой</h1><p>Водите курсором или пальцем: в круге тепловизор. Снаружи мороз, в зале тепло. Температуры условные, для примера.</p></div>
+  <div id="legend"><small>Условная шкала</small><i></i><div><span>−25 °C</span><span>+18</span><span>+60</span></div></div>
+  <div class="seg" id="sw2"><button type="button" data-on="1" aria-pressed="true">Тепловизор</button><button type="button" data-on="0" aria-pressed="false">Обычный вид</button></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, look, wireCommon, particles, V, $, clamp, mix, sstep, SNAP, calm} from '../engine.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+
+const st = createStage({env:'studio', ground:'snow', shadow:8, bias:1.2, fov:32});
+const {scene, camera, renderer, composer} = st;
+st.setLook(look({top:'#0a1226', hor:'#3a4466', gnd:'#6d7890', fog:'#27304b', keyI:.5, keyC:'#a9bbff', keyP:[-5, 10, 7], rimI:.7, rimC:'#7f9bff', envI:.16, fillI:.55, fillC:'#7480a8', exp:1.2, bloom:.35, groundC:'#a8b4c8', fogNear:8, fogFar:50, lamp:1}));
+const snow = particles({count:2600, area:[34, 12, 28], speed:.7, size:.055, color:0xffffff, opacity:.9, drift:.25}); snow.position.set(0, 0, 3); scene.add(snow);
+
+/* тепловое поле: зал тёплый, снаружи мороз, у обогревателя жарче */
+const thermal = new THREE.ShaderMaterial({
+  uniforms:{hall:{value:new THREE.Vector4(0, 0, 1.6, 1.2)}, heat:{value:new THREE.Vector3()}},
+  vertexShader:'varying vec3 w;varying vec3 n;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}',
+  fragmentShader:`varying vec3 w;varying vec3 n;uniform vec4 hall;uniform vec3 heat;
+  vec3 ramp(float t){vec3 c0=vec3(.02,0.,.12),c1=vec3(.28,0.,.45),c2=vec3(.75,.1,.25),c3=vec3(1.,.5,.05),c4=vec3(1.,.9,.3),c5=vec3(1.);
+    if(t<.2)return mix(c0,c1,t/.2);if(t<.45)return mix(c1,c2,(t-.2)/.25);if(t<.65)return mix(c2,c3,(t-.45)/.2);if(t<.85)return mix(c3,c4,(t-.65)/.2);return mix(c4,c5,(t-.85)/.15);}
+  void main(){vec2 d=abs(w.xz-hall.xy)/hall.zw;float inside=1.-smoothstep(.85,1.2,max(d.x,d.y));float up=smoothstep(0.,2.6,w.y);
+    float hs=exp(-distance(w,heat)*1.1);float f=.5+.5*abs(dot(normalize(n),normalize(cameraPosition-w)));float T=-25.+(40.*inside*(.7+.3*up)+38.*hs)*(.55+.45*f)+9.*inside*(1.-f);
+    gl_FragColor=vec4(ramp(clamp((T+25.)/90.,0.,1.)),1.);}`
+});
+let rtT = null;
+const lens = new ShaderPass({
+  uniforms:{tDiffuse:{value:null}, tThermal:{value:null}, c:{value:new THREE.Vector2(.5, .5)}, r:{value:0}, aspect:{value:1}, on:{value:1}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec2 vUv;uniform sampler2D tDiffuse,tThermal;uniform vec2 c;uniform float r,aspect,on;void main(){vec4 a=texture2D(tDiffuse,vUv),b=texture2D(tThermal,vUv);float d=length((vUv-c)*vec2(aspect,1.));float m=(1.-smoothstep(r-.004,r,d))*on;float ring=smoothstep(r-.008,r-.004,d)*(1.-smoothstep(r-.001,r+.002,d))*on;gl_FragColor=mix(a,b,m)+vec4(ring*.55);}'
+});
+composer.insertPass(lens, composer.passes.length - 1);
+st.onResize = () => { const s = renderer.getDrawingBufferSize(new THREE.Vector2()); rtT?.dispose(); rtT = new THREE.WebGLRenderTarget(s.x, s.y, {type:THREE.HalfFloatType}); lens.uniforms.aspect.value = st.W / st.H; };
+st.onResize();
+
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.enableDamping = !calm; ctl.enablePan = false; ctl.target.set(0, 1.2, 0); ctl.minDistance = 5; ctl.maxDistance = 14; ctl.minAzimuthAngle = -1.0; ctl.maxAzimuthAngle = 1.0; ctl.maxPolarAngle = Math.PI / 2 - .04;
+const R = 10.5; camera.position.set(R * Math.sin(.35), 1.5 + R * Math.sin(.1), R * Math.cos(.35)); ctl.autoRotate = !calm; ctl.autoRotateSpeed = .45;
+renderer.domElement.addEventListener('pointerdown', () => { ctl.autoRotate = false; });
+
+let hallC = V(0, 1.2, 0), size = 1, want = 1, follow = false; const mouse = new THREE.Vector2(.5, .5);
+st.load('../models/teplaya.glb').then(m => {
+  const hb = new THREE.Box3().setFromObject(m.parts.heater || m.root), hc = hb.getCenter(new THREE.Vector3());
+  thermal.uniforms.heat.value.copy(hc);
+  const l = st.addLamp(hc.clone().add(V(0, .6, .3)), 0xffbe7a, 7); l.userData.max = 6;
+  const bb = new THREE.Box3().setFromObject(m.root);
+  /* зал: сторона, где стоит обогреватель; ширина зала около трети длины крыши */
+  const side = Math.sign(hc.x) || -1; thermal.uniforms.hall.value.set(hc.x, (bb.min.z + bb.max.z) / 2, 1.9, (bb.max.z - bb.min.z) / 2 + .25);
+  hallC = V(hc.x, 1.2, (bb.min.z + bb.max.z) / 2);
+  window.__hall = [hc.toArray(), bb.min.toArray(), bb.max.toArray()];
+  st.start(tick);
+}).catch(st.fail);
+
+renderer.domElement.addEventListener('pointermove', e => { mouse.set(e.clientX / innerWidth, 1 - e.clientY / innerHeight); follow = true; });
+for (const b of document.querySelectorAll('#sw2 button')) b.onclick = () => { want = +b.dataset.on; for (const x of document.querySelectorAll('#sw2 button')) x.setAttribute('aria-pressed', x === b); };
+wireCommon('Тёплая остановка');
+const hide = [];
+
+st.render = () => {
+  if (size > .01) {
+    scene.overrideMaterial = thermal; snow.visible = false; st.skyMat.visible = true;
+    const bg = scene.fog; scene.fog = null;
+    renderer.setRenderTarget(rtT); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
+    scene.overrideMaterial = null; snow.visible = true; scene.fog = bg;
+    lens.uniforms.tThermal.value = rtT.texture;
+  }
+  composer.render();
+};
+
+function tick(dt, now) {
+  size += (want - size) * (SNAP ? 1 : 1 - Math.exp(-dt * 4));
+  lens.uniforms.on.value = size > .01 ? 1 : 0; lens.uniforms.r.value = .27 * size * Math.min(1, st.W / st.H * 1.5);
+  const p = hallC.clone().project(camera);
+  const tgt = follow ? mouse : new THREE.Vector2(p.x * .5 + .5, p.y * .5 + .5);
+  lens.uniforms.c.value.lerp(tgt, SNAP ? 1 : 1 - Math.exp(-dt * 10));
+  snow.userData.step(dt);
+  $('legend').style.opacity = size > .3 ? 1 : 0;
+  if (ctl.autoRotate) { const az = ctl.getAzimuthalAngle(); if (az > .75) ctl.autoRotateSpeed = Math.abs(ctl.autoRotateSpeed); if (az < -.75) ctl.autoRotateSpeed = -Math.abs(ctl.autoRotateSpeed); }
+  ctl.update();
+}
+</script>
+</body>
+</html>

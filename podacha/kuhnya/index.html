@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Кухня с островом: вблизи</title>
+<link rel="stylesheet" href="../ui.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="scrolly">
+<canvas id="gl" aria-label="3D-модель кухни"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="scroller"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <div id="bar"><i></i></div>
+  <section class="chap" data-a="0.00" data-b="0.12"><div class="n">00</div><h2>Кухня<br>с островом</h2><p>Прямая кухня 3 м и остров 1,7 × 0,9 м. Покупатель рассматривает её вблизи, как в салоне. Изделие условное.</p></section>
+  <section class="chap" data-a="0.16" data-b="0.38"><div class="n">01</div><h2>Фасады</h2><p>Цвет меняется на глазах. Так клиент выбирает не по образцу в ладони, а по всей кухне сразу.</p><p id="fname" style="color:var(--ink);letter-spacing:.2em;text-transform:uppercase;font-size:13px"></p></section>
+  <section class="chap" data-a="0.42" data-b="0.62"><div class="n">02</div><h2>Столешница</h2><p>Дуб или тёмный камень. Видно кромку, стык, то, как лежит свет.</p></section>
+  <section class="chap" data-a="0.66" data-b="0.84"><div class="n">03</div><h2>Вечером</h2><p>Подсветка шкафов и рабочей зоны. Именно вечером кухню чаще всего хотят увидеть.</p></section>
+  <section class="chap" data-a="0.89" data-b="1.02"><div class="n">04</div><h2>Остров</h2><p>Выберите цвет фасадов ниже.</p></section>
+  <div id="hint">Прокрутите вниз</div>
+  <div class="dock r" id="dock" style="opacity:0;pointer-events:none"><div class="nm" id="cname"></div><div class="sw" id="sw"></div></div>
+  <div class="cta" id="cta" style="opacity:0;pointer-events:none"><a id="cLink" target="_blank" rel="noopener">Показать так ваше изделие</a><small>Только сообщения в WhatsApp, без звонков</small></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, scrollTime, rail, look, mixLook, wireCommon, chapters, V, $, sstep, clamp, mix} from '../engine.js';
+import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
+
+const FRONTS = [['Белый', '#e7e4dd'], ['Шалфей', '#9aa893'], ['Графит', '#3c4046'], ['Синий', '#2f4a66'], ['Терракот', '#b5654a'], ['Бежевый', '#cdbfa6']];
+let fixed = null;                       // если выбрал сам в финале
+
+const st = createStage({env:'studio', ground:'concrete', shadow:6, bias:1.2, fov:34});
+const {camera} = st;
+const DAY = look({top:'#1a1d22', hor:'#2a2e34', gnd:'#15171a', fog:'#1c1f24', keyI:3.0, keyC:'#fff1de', keyP:[-4, 7, 9], rimI:.9, rimC:'#cfe0ff', envI:.75, fillI:.4, fillC:'#b9c4d8', exp:1.05, bloom:.1, fogNear:30, fogFar:90, groundC:'#8a8a88'});
+const EVE = look({top:'#0b0e14', hor:'#161a22', gnd:'#0b0c0f', fog:'#10131a', keyI:.55, keyC:'#ffcf9a', keyP:[-4, 7, 9], rimI:.4, rimC:'#8fa8ff', envI:.2, fillI:.35, fillC:'#7f8aa8', exp:1.1, bloom:.22, lamp:1, fogNear:30, fogFar:90, groundC:'#55565a'});
+
+const bokeh = new BokehPass(st.scene, camera, {focus:5, aperture:.004, maxblur:.012});
+st.composer.insertPass(bokeh, 1);
+
+st.load('../models/kuhnya.glb').then(m => {
+  st.addLamp(V(-1.2, 2.2, .7), 0xffc88a, 6).userData.max = 2.4; st.addLamp(V(1.0, 2.2, .7), 0xffc88a, 6).userData.max = 2.4; st.addLamp(V(0, 1.7, 1.6), 0xffc88a, 5).userData.max = 2;
+  paintDock(); st.start(tick);
+}).catch(st.fail);
+
+function paintDock() {
+  $('sw').textContent = '';
+  FRONTS.forEach(([n, hex], i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.title = n; b.setAttribute('aria-label', 'Фасады: ' + n); b.style.background = hex; b.onclick = () => { fixed = i; }; $('sw').append(b); });
+}
+wireCommon('Кухня с островом');
+
+const S = scrollTime();
+const cam = rail([
+  [V(-1.4, 1.5, 6.0), V(.1, 1.1, .2)],
+  [V(-1.0, 1.35, 3.6), V(-.6, 1.1, 0)],
+  [V(1.0, 1.3, 2.5), V(.8, .95, .1)],
+  [V(.5, 1.12, 1.45), V(.6, .93, .05)],
+  [V(-1.7, 1.7, 2.8), V(-.6, 1.65, -.2)],
+  [V(2.2, 1.55, 4.2), V(0, .95, 1.1)]
+]);
+const colTmp = new THREE.Color(), colB = new THREE.Color();
+function tick(dt, now) {
+  const u = S.tick(dt), m = st.model;
+  /* цвет фасадов: плывёт по палитре в первой половине, дальше фиксируется */
+  let name, hex;
+  if (fixed != null) { name = FRONTS[fixed][0]; colTmp.set(FRONTS[fixed][1]); }
+  else {
+    const x = u < .16 ? 0 : clamp((u - .16) / (.40 - .16)) * (FRONTS.length - 1), i = Math.min(FRONTS.length - 2, Math.floor(x)), f = sstep(.25, .75, x - i);
+    colTmp.set(FRONTS[i][1]).lerp(colB.set(FRONTS[i + 1][1]), f); name = FRONTS[f > .5 ? i + 1 : i][0];
+    if (u > .4) { colTmp.set(FRONTS[3][1]); name = FRONTS[3][0]; }        // дальше остаётся синий
+  }
+  m.mats.KitchenFront?.color.copy(colTmp); $('fname').textContent = name; $('cname').textContent = 'Фасады · ' + name;
+  for (const b of $('sw').children) b.setAttribute('aria-pressed', fixed != null && +b.dataset.i === fixed);
+  /* столешница */
+  const stone = u > .52;
+  for (const [k, n] of Object.entries(m.parts)) { if (k === 'base') continue; n.visible = k.split('__').every(x => x === 'top_stone' ? stone : x === 'top_wood' ? !stone : true); }
+  /* вечер */
+  const e = sstep(.62, .72, u);
+  st.setLook(mixLook(DAY, EVE, e));
+  cam(u, camera, true, now);
+  const d = camera.position.distanceTo(camera.userData.target);
+  bokeh.uniforms.focus.value = d; bokeh.uniforms.aperture.value = .0042; bokeh.uniforms.maxblur.value = .011;
+  chapters(u);
+  const end = u > .91; for (const id of ['dock', 'cta']) { const el = $(id); el.style.opacity = end ? 1 : 0; el.style.pointerEvents = end ? 'auto' : 'none'; }
+}
+window.__s = S;
+</script>
+</body>
+</html>

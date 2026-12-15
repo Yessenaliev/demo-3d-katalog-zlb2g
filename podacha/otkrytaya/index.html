@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Открытая остановка: в любую погоду</title>
+<link rel="stylesheet" href="../ui.css">
+<style>
+#ctl{position:absolute;left:50%;bottom:max(24px,4vh);transform:translateX(-50%);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:94vw}
+.title h1{font-size:clamp(24px,3.1vw,46px)}
+.title{max-width:min(24rem,60vw)}
+@media(max-width:760px){.title{bottom:max(140px,21vh);max-width:86vw}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель открытой остановки на улице"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <a id="cLink" class="topbtn" style="text-decoration:none" target="_blank" rel="noopener">Показать так ваше изделие</a>
+  <div class="title"><div class="n">Крыша 4,3 × 1,65 м</div><h1>Открытая остановка: в любую погоду</h1><p>Выберите погоду и время. Так заказчик видит, как изделие стоит на улице, а не на белом фоне.</p></div>
+  <div id="ctl"><div class="seg" id="wx"></div><div class="seg" id="tm"></div></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, look, mixLook, wireCommon, groundTex, V, $, clamp, mix, sstep, SNAP, calm} from '../engine.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const st = createStage({env:'day', ground:'asphalt', shadow:9, bias:1.2, fov:32});
+const {scene, camera, renderer} = st;
+
+/* восемь «луков»: время × погода */
+const L = {
+  day:   look({top:'#4a83c8', hor:'#cfe2f2', gnd:'#6b6d6e', fog:'#c9dcec', keyI:3.5, keyC:'#fff6e4', keyP:[-6, 13, 8], rimI:.8, rimC:'#d6e4ff', envI:.85, fillI:.6, fillC:'#b8cdea', exp:1, bloom:.08, groundC:'#a0a1a2', fogNear:30, fogFar:110}),
+  eve:   look({top:'#27315a', hor:'#e47a3f', gnd:'#2d2a28', fog:'#9d6c5a', glow:1, keyI:2.4, keyC:'#ff9a5a', keyP:[11, 3.6, 8], rimI:.9, rimC:'#7f9bff', envI:.3, fillI:.5, fillC:'#9c8aa8', exp:1.1, bloom:.3, groundC:'#8a817c', lamp:1, fogNear:22, fogFar:90}),
+  dayRain: look({top:'#56606b', hor:'#98a2aa', gnd:'#555a5e', fog:'#8e989f', keyI:1.0, keyC:'#e6edf5', keyP:[-6, 13, 8], rimI:.3, rimC:'#c9d6e4', envI:.62, fillI:.7, fillC:'#9aa8b8', exp:.98, bloom:.1, groundC:'#5c6064', fogNear:6, fogFar:46}),
+  eveRain: look({top:'#161c2b', hor:'#4a4f63', gnd:'#1b1d22', fog:'#2d3243', keyI:.45, keyC:'#ffc9a0', keyP:[11, 5, 8], rimI:.4, rimC:'#7f9bff', envI:.2, fillI:.45, fillC:'#6b7490', exp:1.15, bloom:.35, groundC:'#44474d', lamp:1, fogNear:5, fogFar:40}),
+  daySnow: look({top:'#8f9bab', hor:'#d9e0e8', gnd:'#cfd6de', fog:'#d0d8e0', keyI:1.5, keyC:'#f2f6ff', keyP:[-6, 13, 8], rimI:.4, rimC:'#e1ebff', envI:.78, fillI:.9, fillC:'#c3d0e2', exp:1.05, bloom:.1, groundC:'#d8dce2', fogNear:4, fogFar:42}),
+  eveSnow: look({top:'#2b3250', hor:'#9b7f86', gnd:'#6d7480', fog:'#6f7790', keyI:.8, keyC:'#ffc29a', keyP:[11, 5, 8], rimI:.5, rimC:'#8fa6ff', envI:.28, fillI:.7, fillC:'#8c93b3', exp:1.15, bloom:.35, groundC:'#a9afbd', lamp:1, fogNear:4, fogFar:38})
+};
+const WX = ['Ясно', 'Дождь', 'Снег'], TM = ['День', 'Вечер'];
+let wx = 0, tm = 0, wr = 0, ws = 0, ev = 0;
+const lookNow = () => { const d = mixLook(L.day, L.eve, ev), r = mixLook(L.dayRain, L.eveRain, ev), n = mixLook(L.daySnow, L.eveSnow, ev); return mixLook(mixLook(d, r, wr), n, ws); };
+
+/* улица: дорога с разметкой, бордюр, дома с окнами, фонари */
+const road = new THREE.Mesh(new THREE.PlaneGeometry(120, 6.4), new THREE.MeshStandardMaterial({color:0x303235, roughness:.9})); road.rotation.x = -Math.PI / 2; road.position.set(0, -.04, 6.8); road.receiveShadow = true; scene.add(road);
+const mark = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .14), new THREE.MeshBasicMaterial({color:0xe9e6dc})); const marks = new THREE.InstancedMesh(mark.geometry, mark.material, 40);
+{ const m = new THREE.Matrix4(); for (let i = 0; i < 40; i++) { m.compose(V(-60 + i * 3.1, -.03, 6.8), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), V(1, 1, 1)); marks.setMatrixAt(i, m); } } scene.add(marks);
+const curb = new THREE.Mesh(new THREE.BoxGeometry(120, .16, .25), new THREE.MeshStandardMaterial({color:0x8a8b8a, roughness:.9})); curb.position.set(0, .03, 3.5); curb.castShadow = curb.receiveShadow = true; scene.add(curb);
+const pave = new THREE.Mesh(new THREE.PlaneGeometry(120, 4.4), new THREE.MeshStandardMaterial({color:0x8d8e8b, roughness:.95})); pave.rotation.x = -Math.PI / 2; pave.position.set(0, -.035, 1.2); pave.receiveShadow = true; scene.add(pave);
+const winTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 512);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) { if (Math.random() < .5) { g.fillStyle = Math.random() < .7 ? '#ffd596' : '#bcd4ff'; g.fillRect(x * 32 + 6, y * 32 + 7, 20, 18); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const wallTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#7c8189'; g.fillRect(0, 0, 256, 512);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) { g.fillStyle = '#3d4652'; g.fillRect(x * 32 + 6, y * 32 + 7, 20, 18); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const bMat = new THREE.MeshStandardMaterial({color:0xffffff, map:wallTex, emissive:0xffffff, emissiveMap:winTex, emissiveIntensity:0, roughness:.9});
+for (let i = 0; i < 12; i++) {
+  const w = 7 + Math.random() * 5, h = 9 + Math.random() * 12, b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 7), bMat.clone());
+  b.material.map = wallTex.clone(); b.material.map.repeat.set(w / 8, h / 16); b.material.map.needsUpdate = true; b.material.emissiveMap = winTex.clone(); b.material.emissiveMap.repeat.set(w / 8, h / 16); b.material.emissiveMap.needsUpdate = true;
+  b.position.set(-58 + i * 10.4 + Math.random() * 2, h / 2 - .05, -13 - Math.random() * 3); b.castShadow = b.receiveShadow = true; scene.add(b); bMat.userData.list = (bMat.userData.list || []).concat(b.material);
+}
+const lampMats = [];
+for (const x of [-6.5, 7]) {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 5.5, 10), new THREE.MeshStandardMaterial({color:0x2b2f33, metalness:.6, roughness:.5})); pole.position.set(x, 2.75, 3.2); pole.castShadow = true; scene.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, .06, .06), pole.material); arm.position.set(x, 5.45, 3.7); scene.add(arm);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.5, .12, .22), new THREE.MeshStandardMaterial({color:0xffffff, emissive:0xffd9a0, emissiveIntensity:0})); head.position.set(x, 5.4, 4.2); scene.add(head); lampMats.push(head.material);
+  const l = st.addLamp(V(x, 5.0, 4.2), 0xffcf96, 14); l.userData.max = 14;
+}
+
+/* осадки */
+const N = 2600, rainGeo = new THREE.BufferGeometry(), rp = new Float32Array(N * 6), rv = new Float32Array(N);
+for (let i = 0; i < N; i++) { const x = (Math.random() - .5) * 30, y = Math.random() * 14, z = -4 + Math.random() * 20; rp.set([x, y, z, x - .04, y + .34, z], i * 6); rv[i] = .8 + Math.random() * .5; }
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({color:0xcfd9e6, transparent:true, opacity:0, depthWrite:false})); rain.frustumCulled = false; scene.add(rain);
+const snow = new THREE.Points((() => { const g = new THREE.BufferGeometry(), p = new Float32Array(1800 * 3); for (let i = 0; i < 1800; i++) p.set([(Math.random() - .5) * 30, Math.random() * 12, -4 + Math.random() * 20], i * 3); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return g; })(), new THREE.PointsMaterial({color:0xffffff, size:.07, transparent:true, opacity:0, depthWrite:false}));
+snow.frustumCulled = false; scene.add(snow);
+const drift = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({map:groundTex('snow'), color:0xffffff, roughness:.95, transparent:true, opacity:0})); drift.rotation.x = -Math.PI / 2; drift.position.y = .012; drift.receiveShadow = true; scene.add(drift);
+
+/* камера: медленно ходит из стороны в сторону, пока не взялись мышью */
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.enableDamping = !calm; ctl.enablePan = false; ctl.target.set(0, 1.25, .2); ctl.minDistance = 4.5; ctl.maxDistance = 16; ctl.minAzimuthAngle = -1.0; ctl.maxAzimuthAngle = 1.0; ctl.maxPolarAngle = Math.PI / 2 - .04;
+const R = 10.5; camera.position.set(R * Math.sin(.3), 1.4 + R * Math.sin(.12), R * Math.cos(.3)); ctl.autoRotate = !calm; ctl.autoRotateSpeed = .5;
+renderer.domElement.addEventListener('pointerdown', () => { ctl.autoRotate = false; });
+
+st.load('../models/otkrytaya.glb').then(m => {
+  const lb = new THREE.Box3().setFromObject(m.parts.lamp || m.root), lc = lb.getCenter(new THREE.Vector3());
+  const l = st.addLamp(lc.clone().add(V(0, -.2, .3)), 0xffd9a0, 6); l.userData.max = 5;
+  start(); st.start(tick);
+}).catch(st.fail);
+
+function seg(id, names, get, set) { const box = $(id); names.forEach((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { set(i); paint(); }; box.append(b); }); }
+function paint() { [...$('wx').children].forEach((b, i) => b.setAttribute('aria-pressed', i === wx)); [...$('tm').children].forEach((b, i) => b.setAttribute('aria-pressed', i === tm)); }
+seg('wx', WX, () => wx, v => { wx = v; }); seg('tm', TM, () => tm, v => { tm = v; });
+function start() { paint(); if (SNAP) { const q = new URLSearchParams(location.search); wx = +q.get('wx') || 0; tm = +q.get('tm') || 0; wr = wx === 1 ? 1 : 0; ws = wx === 2 ? 1 : 0; ev = tm; paint(); } }
+wireCommon('Открытая остановка');
+
+function tick(dt, now) {
+  const k = SNAP ? 1 : 1 - Math.exp(-dt * 1.6);
+  wr += ((wx === 1 ? 1 : 0) - wr) * k; ws += ((wx === 2 ? 1 : 0) - ws) * k; ev += (tm - ev) * k;
+  st.skyMat.uniforms.sun.value.set(...[mix(-6, 11, ev), 8]);
+  st.setLook(lookNow());
+  st.ground.material.roughness = mix(.88, .2, wr); road.material.roughness = mix(.9, .18, wr); pave.material.roughness = mix(.95, .3, wr);
+  for (const m of bMat.userData.list) m.emissiveIntensity = 1.6 * ev * ev * (1 - ws * .2);
+  for (const m of lampMats) m.emissiveIntensity = 3 * ev;
+  /* дождь и снег */
+  rain.material.opacity = .55 * wr; snow.material.opacity = .9 * ws; drift.material.opacity = Math.min(1, ws * 1.2);
+  if (wr > .02) { const a = rainGeo.attributes.position.array; for (let i = 0; i < N; i++) { const o = i * 6, d = 16 * rv[i] * dt; a[o + 1] -= d; a[o + 4] -= d; a[o] -= d * .08; a[o + 3] -= d * .08; if (a[o + 1] < 0) { const x = (Math.random() - .5) * 30, z = -4 + Math.random() * 20; a[o] = x; a[o + 1] = 14; a[o + 2] = z; a[o + 3] = x - .04; a[o + 4] = 14.34; a[o + 5] = z; } } rainGeo.attributes.position.needsUpdate = true; }
+  if (ws > .02) { const a = snow.geometry.attributes.position.array; for (let i = 0; i < 1800; i++) { a[i * 3 + 1] -= (.55 + (i % 7) * .08) * dt; a[i * 3] += Math.sin(now / 900 + i) * .12 * dt; if (a[i * 3 + 1] < 0) { a[i * 3 + 1] = 12; a[i * 3] = (Math.random() - .5) * 30; } } snow.geometry.attributes.position.needsUpdate = true; }
+  if (ctl.autoRotate) { const az = ctl.getAzimuthalAngle(); if (az > .75) ctl.autoRotateSpeed = Math.abs(ctl.autoRotateSpeed); if (az < -.75) ctl.autoRotateSpeed = -Math.abs(ctl.autoRotateSpeed); }
+  ctl.update();
+}
+</script>
+</body>
+</html>

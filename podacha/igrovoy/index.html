@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Игровой комплекс: от чертежа к реальности</title>
+<link rel="stylesheet" href="../ui.css">
+<style>
+#split{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;z-index:3}
+#split:before{content:"";position:absolute;left:21px;top:0;bottom:0;width:2px;background:var(--ink);box-shadow:0 0 18px rgba(255,255,255,.35)}
+#split b{position:absolute;left:4px;top:50%;width:36px;height:36px;margin-top:-18px;border-radius:50%;background:var(--ink);color:#0b0c0e;display:grid;place-items:center;font-size:14px;letter-spacing:-1px;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.tag{position:absolute;top:max(76px,11vh);font-size:11px;letter-spacing:.3em;text-transform:uppercase;padding:6px 10px;background:rgba(6,7,10,.55);backdrop-filter:blur(4px)}
+.dim{position:absolute;left:0;top:0;font:500 12px/1 ui-monospace,Consolas,monospace;color:#cfe3ff;background:rgba(15,42,92,.85);padding:4px 8px;border:1px solid rgba(207,227,255,.6);white-space:nowrap;pointer-events:none;opacity:0}
+#opts{position:absolute;right:max(24px,4vw);bottom:max(28px,5vh);max-width:94vw;overflow-x:auto}
+.title h1{font-size:clamp(24px,3.1vw,46px)}
+.title{max-width:min(26rem,60vw)}
+.dock.r{bottom:calc(max(28px,5vh) + 62px)}
+@media(max-width:760px){#opts{left:12px;right:12px;transform:none;bottom:max(14px,2vh);display:flex;flex-wrap:wrap;justify-content:center;max-width:none;overflow:visible}#opts button{flex:1 1 30%}.title{bottom:max(230px,31vh);max-width:86vw}.dock.r{bottom:calc(max(14px,2vh) + 96px)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель игрового комплекса"></canvas>
+<div id="shade"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <div class="tag" id="tagL" style="left:max(24px,4vw)">Чертёж</div>
+  <div class="tag" id="tagR" style="right:max(24px,4vw)">Как будет стоять</div>
+  <div class="dim" id="dW"></div><div class="dim" id="dD"></div><div class="dim" id="dH"></div>
+  <div id="split" class="hit" role="slider" aria-label="Граница между чертежом и реальным видом" aria-valuemin="0" aria-valuemax="100" tabindex="0"><b>&#8596;</b></div>
+  <div class="title"><div class="n">Игровая площадка</div><h1>Детский игровой комплекс</h1><p>Потяните границу: слева чертёж, справа то же изделие на площадке.</p></div>
+  <div class="dock r" id="dock"><div class="nm" id="cname"></div><div class="sw" id="sw"></div></div>
+  <div id="opts" class="seg"></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, look, V, $, clamp, mix, sstep, SNAP, calm} from '../engine.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const OPTS = [['slide', 'Горка', 1], ['swing', 'Качели', 1], ['climb', 'Скалодром', 1], ['roof', 'Крыша', 1], ['sandbox', 'Песочница', 0]];
+const MAIN = [['Синий', '#2f6aa3'], ['Зелёный', '#3d8a58'], ['Красный', '#c04636'], ['Графит', '#4b5560']];
+const on = new Set(OPTS.filter(o => o[2]).map(o => o[0])); let main = 0;
+
+const st = createStage({composer:false, env:'day', ground:'grass', shadow:11, bias:1.25});
+const {scene, camera, renderer} = st;
+st.setLook(look({top:'#4a83c8', hor:'#cfe2f2', gnd:'#7c8c70', fog:'#c9dcec', keyI:3.4, keyC:'#fff6e4', keyP:[-6, 13, 8], rimI:.8, rimC:'#d6e4ff', envI:.9, fillI:.6, fillC:'#b8cdea', exp:1, groundC:'#ffffff', fogNear:30, fogFar:100}));
+st.exp = 1; renderer.toneMappingExposure = 0;
+
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.enableDamping = !calm; ctl.enablePan = false; ctl.autoRotate = !calm; ctl.autoRotateSpeed = .7; ctl.maxPolarAngle = Math.PI / 2 - .05; ctl.target.set(.8, 1.0, .5);
+camera.position.set(.8 + 10.8 * Math.sin(.62) * Math.cos(.3), 1 + 10.8 * Math.sin(.3), .5 + 10.8 * Math.cos(.62) * Math.cos(.3));
+
+const BLUE = new THREE.Color('#0f2a5c');
+const ghost = new THREE.MeshBasicMaterial({color:0x3d78e8, transparent:true, opacity:.13, depthWrite:false, side:THREE.DoubleSide, toneMapped:false});
+const lineMat = new THREE.LineBasicMaterial({color:0xd6e6ff, transparent:true, opacity:.95, toneMapped:false});
+const grid = new THREE.GridHelper(40, 80, 0x7fa8f0, 0x2d56a8); grid.material.transparent = true; grid.material.opacity = .55; grid.material.toneMapped = false; grid.visible = false; scene.add(grid);
+const dimGroup = new THREE.Group(); dimGroup.visible = false; scene.add(dimGroup);
+let model = null, bb = null; const spots = [];
+
+st.load('../models/igrovoy-kompleks.glb').then(m => {
+  model = m;
+  for (const mesh of m.meshes) { mesh.userData.mat = mesh.material; const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 28), lineMat); e.visible = false; e.userData.edge = true; mesh.add(e); }
+  bb = new THREE.Box3().setFromObject(m.root);
+  const s = bb.getSize(new THREE.Vector3()), c = bb.min;
+  /* размерные линии */
+  const lm = new THREE.LineBasicMaterial({color:0xcfe3ff, toneMapped:false}), seg = (a, b) => { const g = new THREE.BufferGeometry().setFromPoints([a, b]); dimGroup.add(new THREE.Line(g, lm)); };
+  const off = .7, z0 = bb.max.z + off, x0 = bb.max.x + off;
+  seg(V(bb.min.x, 0, z0), V(bb.max.x, 0, z0)); seg(V(bb.min.x, 0, z0 - .2), V(bb.min.x, 0, z0 + .2)); seg(V(bb.max.x, 0, z0 - .2), V(bb.max.x, 0, z0 + .2));
+  seg(V(x0, 0, bb.min.z), V(x0, 0, bb.max.z)); seg(V(x0 - .2, 0, bb.min.z), V(x0 + .2, 0, bb.min.z)); seg(V(x0 - .2, 0, bb.max.z), V(x0 + .2, 0, bb.max.z));
+  seg(V(bb.min.x - off, 0, bb.max.z), V(bb.min.x - off, bb.max.y, bb.max.z)); seg(V(bb.min.x - off - .2, bb.max.y, bb.max.z), V(bb.min.x - off + .2, bb.max.y, bb.max.z));
+  const fmt = v => v.toFixed(1).replace('.', ',') + ' м';
+  for (const [id, p, txt] of [['dW', V((bb.min.x + bb.max.x) / 2, 0, z0), 'Ширина ' + fmt(s.x)], ['dD', V(x0, 0, (bb.min.z + bb.max.z) / 2), 'Глубина ' + fmt(s.z)], ['dH', V(bb.min.x - off, bb.max.y / 2, bb.max.z), 'Высота ' + fmt(s.y)]]) { $(id).textContent = txt; spots.push({e:$(id), p}); }
+  paint(); apply(); st.start(tick);
+}).catch(st.fail);
+
+function apply() {
+  const p = st.model.parts;
+  for (const [k, n] of Object.entries(p)) n.visible = k === 'base' ? true : k.endsWith('_off') ? !on.has(k.slice(0, -4)) : on.has(k);
+  st.model.mats.PlayMain?.color.set(MAIN[main][1]);
+}
+function paint() {
+  $('cname').textContent = 'Основной цвет · ' + MAIN[main][0];
+  for (const b of $('sw').children) b.setAttribute('aria-pressed', +b.dataset.i === main);
+  for (const b of $('opts').children) b.setAttribute('aria-pressed', on.has(b.dataset.k));
+}
+MAIN.forEach(([n, hex], i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.title = n; b.setAttribute('aria-label', 'Цвет: ' + n); b.style.background = hex; b.onclick = () => { main = i; apply(); paint(); }; $('sw').append(b); });
+for (const [k, n] of OPTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = n; b.onclick = () => { on.has(k) ? on.delete(k) : on.add(k); apply(); paint(); }; $('opts').append(b); }
+
+/* граница между чертежом (слева) и реальностью (справа) */
+let frac = 1.02, dragging = false;           // начинаем с полного чертежа и «проявляем» реальность
+const handle = $('split');
+const setFrac = f => { frac = clamp(f, .04, .96); handle.style.left = (frac * 100) + '%'; handle.setAttribute('aria-valuenow', Math.round(frac * 100)); };
+handle.addEventListener('pointerdown', e => { dragging = true; handle.setPointerCapture(e.pointerId); intro = false; });
+handle.addEventListener('pointermove', e => { if (dragging) setFrac(e.clientX / innerWidth); });
+handle.addEventListener('pointerup', () => { dragging = false; });
+handle.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { setFrac(frac - .04); intro = false; } if (e.key === 'ArrowRight') { setFrac(frac + .04); intro = false; } });
+let intro = true, t0 = 0;
+
+function pass(blueprint) {
+  const real = { bg: scene.background, fog: scene.fog };
+  if (blueprint) {
+    scene.background = BLUE; scene.fog = null; st.ground.visible = false; st.skyMat.visible = false; grid.visible = true; dimGroup.visible = true;
+    for (const m of model.meshes) { m.material = ghost; m.castShadow = false; for (const c of m.children) if (c.userData.edge) c.visible = true; }
+  }
+  renderer.render(scene, camera);
+  if (blueprint) {
+    scene.background = real.bg; scene.fog = real.fog; st.ground.visible = true; st.skyMat.visible = true; grid.visible = false; dimGroup.visible = false;
+    for (const m of model.meshes) { m.material = m.userData.mat; m.castShadow = true; for (const c of m.children) if (c.userData.edge) c.visible = false; }
+  }
+}
+st.render = () => {
+  const W = st.W, H = st.H, x = Math.round(frac * W);
+  renderer.setScissorTest(true);
+  renderer.setScissor(x, 0, Math.max(0, W - x), H); renderer.setViewport(0, 0, W, H); pass(false);
+  renderer.setScissor(0, 0, x, H); pass(true);
+  renderer.setScissorTest(false);
+};
+
+function tick(dt, now) {
+  if (!t0) t0 = now;
+  if (intro) { const k = sstep(.5, 3.4, (now - t0) / 1000); setFrac(mix(1.02, .5, SNAP ? 1 : k)); if (k >= 1) intro = false; }
+  else if (!dragging) setFrac(frac);
+  handle.style.left = (frac * 100) + '%';
+  ctl.update();
+  st.placeSpots(spots, () => frac > .12 ? 1 : 0);
+  for (const s of spots) if (s.e.style.opacity > .01) { const v = s.p.clone().project(camera); if ((v.x * .5 + .5) > frac) s.e.style.opacity = 0; }
+  $('tagL').style.opacity = frac > .2 ? 1 : 0; $('tagR').style.opacity = frac < .85 ? 1 : 0;
+}
+window.__f = setFrac;
+</script>
+</body>
+</html>

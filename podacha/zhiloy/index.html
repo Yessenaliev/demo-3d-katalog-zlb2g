@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Жилой контейнер: сутки внутри</title>
+<link rel="stylesheet" href="../ui.css">
+<style>
+#clock{position:absolute;left:max(24px,4vw);bottom:calc(max(28px,5vh) + 92px);font-weight:200;font-size:clamp(56px,9vw,128px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#what{position:absolute;left:max(24px,4vw);bottom:calc(max(28px,5vh) + 54px);font-size:clamp(14px,1.2vw,17px);color:var(--dim);max-width:min(30rem,86vw);min-height:2.6em;line-height:1.45}
+#tl{position:absolute;left:max(24px,4vw);right:max(24px,4vw);bottom:max(28px,5vh);height:44px}
+#tl input{width:100%;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#tl input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,#e8a06a,#9cc3ee 30%,#9cc3ee 55%,#e8884f 78%,#34447a)}
+#tl input::-moz-range-track{height:2px;background:linear-gradient(90deg,#e8a06a,#9cc3ee 30%,#9cc3ee 55%,#e8884f 78%,#34447a)}
+#tl input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink);margin-top:-9px;box-shadow:0 0 0 6px rgba(255,255,255,.14)}
+#tl input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--ink);border:0;box-shadow:0 0 0 6px rgba(255,255,255,.14)}
+#ticks{position:absolute;left:0;right:0;top:34px;display:flex;justify-content:space-between;font-size:10.5px;letter-spacing:.14em;color:var(--dim);pointer-events:none}
+#opts{position:absolute;right:max(24px,4vw);top:max(70px,10vh);display:flex;flex-direction:column}
+#opts button{border-right:0;border-bottom:1px solid var(--line);text-align:left}
+#opts button:last-child{border-bottom:0}
+.title h1{font-size:clamp(24px,3.1vw,46px)}
+.title{top:max(70px,10vh);bottom:auto;max-width:min(17rem,80vw)}
+@media(max-width:760px){#opts{top:128px;left:12px;right:12px;flex-direction:row;flex-wrap:wrap;gap:6px}#opts button{border:1px solid var(--line)!important;padding:7px 9px;font-size:10px;letter-spacing:.08em}#clock{font-size:64px;bottom:calc(max(28px,5vh) + 80px)}#what{bottom:calc(max(28px,5vh) + 50px)}.title{top:64px;max-width:86vw}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель жилого контейнера без крыши"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="ui">
+  <div id="brand"><b><a href="../">Пример 3D-каталога</a></b>Условное изделие</div>
+  <div class="title"><div class="n">Бытовка 6 × 2,45 м · 4 места</div><h1>Жилой контейнер: сутки внутри</h1></div>
+  <div class="seg" id="opts"></div>
+  <div id="clock">06:00</div><div id="what"></div>
+  <div id="tl"><input id="t" type="range" min="6" max="24" step="0.01" value="6" aria-label="Время суток"><div id="ticks"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span><span>24</span></div></div>
+  <a id="cLink" class="topbtn" style="text-decoration:none" target="_blank" rel="noopener">Показать так ваше изделие</a>
+</div>
+<div id="msg">Загружаю 3D…</div>
+<script type="module">
+import {THREE, createStage, look, mixLook, wireCommon, V, $, clamp, mix, sstep, SNAP, calm} from '../engine.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const OPTS = [['bunk2', 'Вторая кровать', 1], ['table', 'Стол', 1], ['lockers', 'Шкафчики', 1], ['kitchen', 'Кухонный уголок', 1], ['ac', 'Кондиционер', 1]];
+const on = new Set(OPTS.map(o => o[0]));
+const PLAN = [[6, 'Подъём. Четыре спальных места, шкафчики для одежды.'], [8, 'Смена на объекте. В бытовке тихо, солнце уходит по полу.'], [12, 'Обед. Стол на четверых и кухонный уголок.'], [14, 'Вторая половина смены.'], [18, 'Ужин и отдых. Внутри включается свет.'], [21, 'Отбой. Вечерний режим.']];
+
+const st = createStage({env:'day', ground:'sand', shadow:8, bias:1.1, fov:20});
+const {camera, renderer} = st;
+const DAWN = look({top:'#2c3d63', hor:'#e7a47c', gnd:'#3a3a33', fog:'#b98f7c', glow:.8, keyI:3.0, keyC:'#ffb788', keyP:[11, 3.2, 9], rimI:.7, rimC:'#93abff', envI:.3, fillI:.45, fillC:'#9fb0d8', exp:1.1, bloom:.15, groundC:'#c8b3a3', fogNear:15, fogFar:44});
+const DAY = look({top:'#4a83c8', hor:'#c9dff0', gnd:'#8a8470', fog:'#c4d6e6', keyI:4.4, keyC:'#fff6e4', keyP:[-1, 13, 7], rimI:.9, rimC:'#d6e4ff', envI:.55, fillI:.6, fillC:'#b8cdea', exp:.95, bloom:.07, groundC:'#ffffff', fogNear:15, fogFar:44});
+const GOLD = look({top:'#27315a', hor:'#e47a3f', gnd:'#3a332c', fog:'#9d6c5a', glow:1, keyI:2.6, keyC:'#ff9a5a', keyP:[-11, 3.6, 8], rimI:.9, rimC:'#7f9bff', envI:.34, fillI:.5, fillC:'#9c8aa8', exp:1.08, bloom:.22, groundC:'#c4a794', lamp:.3, fogNear:15, fogFar:44});
+const NIGHT = look({top:'#050a18', hor:'#1b2845', gnd:'#0c0f12', fog:'#10182a', keyI:.5, keyC:'#a9bbff', keyP:[3, 9, 7], rimI:.5, rimC:'#7f9bff', envI:.14, fillI:.5, fillC:'#5a6e9a', exp:1.12, bloom:.3, groundC:'#6d6a60', lamp:1, fogNear:12, fogFar:40});
+const KEYS = [[6, DAWN], [9, mixLook(DAWN, DAY, .7)], [13, DAY], [17, DAY], [19, GOLD], [21, mixLook(GOLD, NIGHT, .7)], [22.5, NIGHT], [24, NIGHT]];
+function lookAt(h) { for (let i = 0; i < KEYS.length - 1; i++) if (h <= KEYS[i + 1][0]) return mixLook(KEYS[i][1], KEYS[i + 1][1], sstep(0, 1, (h - KEYS[i][0]) / (KEYS[i + 1][0] - KEYS[i][0]))); return KEYS[KEYS.length - 1][1]; }
+
+/* почти изометрический вид, вращение ограничено */
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.enableDamping = !calm; ctl.enablePan = false; ctl.target.set(0, 1.0, 0); ctl.minDistance = 11; ctl.maxDistance = 30; ctl.minPolarAngle = .5; ctl.maxPolarAngle = 1.25; ctl.minAzimuthAngle = -1.0; ctl.maxAzimuthAngle = 1.0;
+const R = 19, AZ = .5, EL = .62; camera.position.set(R * Math.sin(AZ) * Math.cos(EL), 1 + R * Math.sin(EL), R * Math.cos(AZ) * Math.cos(EL));
+
+st.load('../models/zhiloy.glb').then(m => {
+  for (const k of ['shell', 'bars', 'bars__shell']) if (m.parts[k]) m.parts[k].visible = false;
+  if (m.parts.shell_off) { m.parts.shell_off.visible = true; m.parts.shell_off.scale.y = .42; m.parts.shell_off.position.y = .27 * (1 - .42); }
+  st.addLamp(V(-1.3, 2.0, 0), 0xffc98a, 6).userData.max = 4; st.addLamp(V(1.3, 2.0, 0), 0xffc98a, 6).userData.max = 4;
+  /* окна стеклянные, но крыши нет: оставляем только стены */
+  apply(); st.start(tick);
+}).catch(st.fail);
+
+function apply() { const m = st.model; for (const [k] of OPTS) if (m.parts[k]) m.parts[k].visible = on.has(k); for (const b of $('opts').children) b.setAttribute('aria-pressed', on.has(b.dataset.k)); }
+for (const [k, n] of OPTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = n; b.onclick = () => { on.has(k) ? on.delete(k) : on.add(k); apply(); }; $('opts').append(b); }
+wireCommon('Жилой контейнер');
+
+let hour = 6, playing = !SNAP && !calm; const slider = $('t');
+slider.addEventListener('input', () => { hour = +slider.value; playing = false; });
+addEventListener('pointerdown', e => { if (!e.target.closest('#tl')) playing = false; });
+const fmt = h => { const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H % 24).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
+let lastCap = '';
+window.__h = v => { hour = v; slider.value = v; playing = false; };
+
+function tick(dt, now) {
+  if (playing) { hour += dt * .62; if (hour >= 24) { hour = 24; playing = false; } slider.value = hour; }
+  const l = lookAt(hour);
+  /* солнце идёт дугой с востока на запад */
+  const a = clamp((hour - 6) / 14) * Math.PI, el = Math.max(.05, Math.sin(a)), sx = Math.cos(a) * 14, sy = el * 13 + .5, sz = 7;
+  if (hour < 20.5) l.keyP = [sx, sy, sz];
+  st.skyMat.uniforms.sun.value.set(l.keyP[0], l.keyP[2]);
+  st.setLook(l);
+  ctl.update();
+  $('clock').textContent = fmt(hour);
+  let cap = PLAN[0][1]; for (const [h, t] of PLAN) if (hour >= h) cap = t;
+  if (cap !== lastCap) { $('what').textContent = cap; lastCap = cap; }
+}
+</script>
+</body>
+</html>
