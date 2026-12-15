@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Контейнер-прорабская: показ в 3D</title>
+<style>
+:root{--ink:#ebe8e1;--dim:rgba(235,232,225,.64);--line:rgba(235,232,225,.30);--accent:#dcbb7e}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#06070a;color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{overflow-x:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s ease}
+body.ready #gl{opacity:1}
+body.free #gl{touch-action:none;cursor:grab}
+#scroller{height:1000vh}
+body.free #scroller{display:none}
+body.free{overflow:hidden}
+#shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.66),transparent 40%),radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(0,0,0,.52) 100%)}
+#grain{position:fixed;inset:-50%;pointer-events:none;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:g 1.2s steps(6) infinite}
+@keyframes g{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+#ui{position:fixed;inset:0;pointer-events:none}
+#ui>*{pointer-events:none}
+#ui button,#ui a{pointer-events:auto}
+#brand{position:absolute;left:max(24px,4vw);top:max(22px,3.4vh);font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--dim)}
+#brand b{display:block;color:var(--ink);font-weight:500;letter-spacing:.28em;margin-bottom:4px}
+#freeBtn{position:absolute;right:max(24px,4vw);top:max(18px,3vh);background:none;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:12px;letter-spacing:.2em;text-transform:uppercase;padding:11px 18px;cursor:pointer;transition:border-color .25s,background .25s}
+#freeBtn:hover,#freeBtn:focus-visible{border-color:var(--ink);background:rgba(255,255,255,.06);outline:none}
+#bar{position:absolute;right:max(24px,4vw);top:50%;height:34vh;width:1px;background:var(--line);transform:translateY(-50%)}
+#bar i{position:absolute;left:-1px;top:0;width:3px;height:0;background:var(--ink)}
+body.free #bar,body.free .chap,body.free #hint{display:none}
+.chap{position:absolute;left:max(24px,4vw);bottom:max(60px,9vh);max-width:min(34rem,86vw);opacity:0;transition:none}
+.chap .n{font-size:12px;letter-spacing:.34em;color:var(--accent);margin-bottom:14px}
+.chap h2{font-weight:300;font-size:clamp(30px,4.6vw,68px);line-height:1.04;letter-spacing:-.015em}
+.chap p{margin-top:16px;font-size:clamp(15px,1.25vw,18px);line-height:1.5;color:var(--dim);max-width:28rem}
+#hint{position:absolute;left:50%;bottom:max(18px,3vh);transform:translateX(-50%);font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);text-align:center;transition:opacity .6s}
+#hint:after{content:"";display:block;width:1px;height:34px;margin:10px auto 0;background:linear-gradient(var(--ink),transparent);animation:drip 2s ease-in-out infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+.hs{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;font-size:13px;letter-spacing:.06em;will-change:transform}
+.hs i{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink);background:rgba(0,0,0,.25)}
+.hs i:after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--ink)}
+.hs i:before{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid var(--ink);opacity:0;animation:ping 2.4s ease-out infinite}
+@keyframes ping{0%{transform:scale(.4);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+.hs span{position:absolute;left:24px;top:-13px;padding:3px 11px;line-height:20px;font-size:13.5px;background:rgba(8,9,11,.72);border-left:2px solid var(--accent);backdrop-filter:blur(4px)}
+.hs:before{content:"";position:absolute;left:6px;top:0;width:18px;height:1px;background:var(--ink);opacity:.7}
+#dock{position:absolute;left:50%;bottom:max(28px,5vh);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .5s;display:grid;gap:12px;justify-items:center}
+#dock.on{opacity:1}
+#dock .nm{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);min-height:1.2em}
+#dock .sw{display:flex;gap:14px}
+#dock button{pointer-events:auto;width:30px;height:30px;border-radius:50%;border:1px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35);outline:none;position:relative}
+#dock button[aria-pressed="true"]{outline:1px solid var(--ink);outline-offset:4px}
+#dock button:focus-visible{outline:1px solid var(--accent);outline-offset:4px}
+#tools{position:absolute;left:max(24px,4vw);bottom:max(28px,5vh);display:none;gap:10px;flex-wrap:wrap}
+body.free #tools{display:flex}
+#tools button{background:rgba(6,7,10,.55);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:12px;letter-spacing:.18em;text-transform:uppercase;padding:11px 16px;cursor:pointer;backdrop-filter:blur(6px)}
+#tools button:hover,#tools button:focus-visible{border-color:var(--ink);outline:none}
+#tools button[aria-pressed="true"]{background:var(--ink);color:#0b0c0e;border-color:var(--ink)}
+#cta{position:absolute;right:max(24px,4vw);bottom:max(28px,5vh);text-align:right;opacity:0;transition:opacity .5s;display:none}
+#cta.on{opacity:1}
+#cta a{display:inline-block;color:#0b0c0e;background:var(--ink);text-decoration:none;font-size:13px;letter-spacing:.14em;text-transform:uppercase;padding:14px 22px;transition:background .25s}
+#cta a:hover,#cta a:focus-visible{background:var(--accent);outline:none}
+#cta small{display:block;margin-top:10px;font-size:11.5px;letter-spacing:.06em;color:var(--dim)}
+#msg{position:fixed;inset:0;display:grid;place-items:center;font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);text-align:center;padding:24px}
+body.ready #msg{display:none}
+@media (max-width:760px){
+  #brand{left:16px;top:16px;font-size:10px;letter-spacing:.2em}
+  #freeBtn{right:16px;top:12px;font-size:10.5px;letter-spacing:.12em;padding:9px 12px}
+  .chap.last{bottom:calc(max(96px,15vh) + 92px)}
+  .chap.last p{display:none}
+  #cta{left:24px;right:24px;text-align:center}
+  #dock{bottom:max(96px,15vh)}
+  .chap{bottom:max(76px,11vh)}
+  #tools{bottom:max(20px,3vh)}
+}
+@media (prefers-reduced-motion:reduce){#grain{animation:none}.hs i:before,#hint:after{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D-модель контейнера-прорабской"></canvas>
+<div id="shade"></div><div id="grain"></div>
+<div id="scroller"></div>
+
+<div id="ui">
+  <div id="brand"><b>Пример 3D-каталога</b>Условное изделие</div>
+  <button id="freeBtn" type="button">Крутить самому</button>
+  <div id="bar"><i></i></div>
+
+  <section class="chap" data-a="0.00" data-b="0.10"><div class="n">00</div><h2>Контейнер-<br>прорабская</h2><p>Бытовка 6 × 2,45 м на базе контейнера. Изделие условное, показано как пример.</p></section>
+  <section class="chap" data-a="0.12" data-b="0.33"><div class="n">01</div><h2>Снаружи</h2><p>Дверь с козырьком, окна, кондиционер на торце. Каждая деталь собрана по размерам, а не нарисована.</p></section>
+  <section class="chap" data-a="0.36" data-b="0.47"><div class="n">02</div><h2>Крышу<br>можно снять</h2><p>Так покупатель сразу видит, что внутри, и не гадает по описанию.</p></section>
+  <section class="chap" data-a="0.50" data-b="0.76"><div class="n">03</div><h2>Внутри</h2><p>Рабочее место, стол для планёрок, стеллаж и шкаф. Всё это можно включать и убирать по заказу.</p></section>
+  <section class="chap" data-a="0.83" data-b="0.92"><div class="n">04</div><h2>Вечером</h2><p>Свет в окнах, крыша на месте. Так изделие выглядит на площадке.</p></section>
+  <section class="chap last" data-a="0.94" data-b="1.02"><div class="n">05</div><h2>Ваш цвет</h2><p>Выберите цвет корпуса ниже. Или крутите модель сами.</p></section>
+
+  <div class="hs" data-p="-2.72,1.55,0.0" data-a="0.52" data-b="0.76"><i></i><span>Рабочее место</span></div>
+  <div class="hs" data-p="-0.15,1.15,-0.75" data-a="0.52" data-b="0.76"><i></i><span>Стол для планёрок</span></div>
+  <div class="hs" data-p="2.70,1.40,0.0" data-a="0.54" data-b="0.76"><i></i><span>Стеллаж и шкаф</span></div>
+  <div class="hs" data-p="1.55,1.65,-1.14" data-a="0.54" data-b="0.76"><i></i><span>План-график на стене</span></div>
+
+  <div id="hint">Прокрутите вниз</div>
+  <div id="dock"><div class="nm" id="colorName"></div><div class="sw" id="swatches"></div></div>
+  <div id="tools">
+    <button id="tRoof" type="button" aria-pressed="false">Снять крышу</button>
+    <button id="tNight" type="button" aria-pressed="true">Вечер</button>
+    <button id="tBack" type="button">К показу</button>
+  </div>
+  <div id="cta"><a id="cLink" target="_blank" rel="noopener">Показать так ваше изделие</a><small>Только сообщения в WhatsApp, без звонков</small></div>
+</div>
+<div id="msg">Загружаю 3D…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const CONTACT = 'https://wa.me/77753219818';
+const SNAP = location.search.includes('snap');      // для проверки: без сглаживания прокрутки
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+
+/* ---------- цвета корпуса (названия RAL как у реальных контейнеров) ---------- */
+const COLORS = [['Синий · RAL 5010', '#1f4466'], ['Графит · RAL 7016', '#3a4045'], ['Зелёный · RAL 6005', '#2b4d39'], ['Светло-серый · RAL 7035', '#c3c5c1'], ['Красно-коричневый · RAL 3009', '#6b352e']];
+let colorIdx = 0;
+
+/* ---------- сцена ---------- */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, .1, 300);
+scene.fog = new THREE.Fog(0x12161b, 22, 80);
+
+/* студийное окружение: тёмная комната и мягкие световые панели, они дают живые блики на металле */
+function studioEnv() {
+  const s = new THREE.Scene();
+  const room = new THREE.Mesh(new THREE.BoxGeometry(34, 16, 34), new THREE.MeshBasicMaterial({color:0x0a0b0d, side:THREE.BackSide}));
+  room.position.y = 7; s.add(room);
+  const panel = (w, h, pos, k, col = 0xffffff) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(k), side:THREE.DoubleSide}));
+    m.position.set(...pos); m.lookAt(0, 1.4, 0); s.add(m); return m;
+  };
+  panel(16, 7, [-5, 12.5, 7], 9, 0xfff0dc);      // большой мягкий верхний свет
+  panel(3.2, 11, [-14.5, 5.5, -1], 6, 0xcfe0ff); // полоса слева, холодная
+  panel(3.2, 11, [14.5, 5.5, -4], 5, 0xffe2bf);  // полоса справа, тёплая
+  panel(24, 2.4, [0, 4.5, -15.5], 4, 0xffffff);  // контровая полоса
+  panel(30, 30, [0, .02, 0], .45, 0x9a9a95).rotation.set(-Math.PI / 2, 0, 0);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(s, .03).texture; pm.dispose(); return tex;
+}
+scene.environment = studioEnv();
+scene.environmentIntensity = .5;
+
+/* небо: купол с градиентом, цвета меняются от «студии» к «вечеру» */
+const sky = {top:new THREE.Color(), hor:new THREE.Color(), gnd:new THREE.Color()};
+const skyMat = new THREE.ShaderMaterial({
+  side:THREE.BackSide, depthWrite:false, fog:false,
+  uniforms:{top:{value:sky.top}, hor:{value:sky.hor}, gnd:{value:sky.gnd}, glow:{value:0}},
+  vertexShader:'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec3 d;uniform vec3 top,hor,gnd;uniform float glow;void main(){float y=d.y;vec3 c=y>0.?mix(hor,top,pow(smoothstep(0.,.7,y),.65)):mix(hor,gnd,smoothstep(0.,-.25,y));float az=pow(max(0.,dot(normalize(vec2(d.x,d.z)),normalize(vec2(-.55,-.85)))),3.);c+=vec3(.55,.28,.16)*glow*az*exp(-abs(y)*5.5);gl_FragColor=vec4(c,1.);}'
+});
+const dome = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 16), skyMat); dome.renderOrder = -1; scene.add(dome);
+
+/* площадка: тёмный бетон с мягкой текстурой, по краям растворяется в темноте */
+function concrete() {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d');
+  g.fillStyle = '#6d6e6c'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 90; i++) { const x = Math.random() * 1024, y = Math.random() * 1024, r = 40 + Math.random() * 190, a = .018 + Math.random() * .03; const gr = g.createRadialGradient(x, y, 0, x, y, r); const l = Math.random() < .5 ? 255 : 0; gr.addColorStop(0, `rgba(${l},${l},${l},${a})`); gr.addColorStop(1, `rgba(${l},${l},${l},0)`); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); }
+  const d = g.getImageData(0, 0, 1024, 1024), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { const n = (Math.random() - .5) * 15; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 14); t.anisotropy = 8; return t;
+}
+const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 64), new THREE.MeshStandardMaterial({map:concrete(), color:0x6a6c6e, roughness:.88, metalness:0}));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -.05; ground.receiveShadow = true; scene.add(ground);
+
+/* свет */
+const key = new THREE.DirectionalLight(0xfff0dd, 3.1); key.position.set(-6, 11, 9); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, {left:-8, right:8, top:8, bottom:-8, near:1, far:40}); key.shadow.bias = -.0003; key.shadow.normalBias = .02; key.shadow.radius = 4;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xa9c3ff, 1.6); rim.position.set(9, 5, -11); scene.add(rim);
+const fill = new THREE.HemisphereLight(0x8d9bb5, 0x1a1a1c, .25); scene.add(fill);
+const front = new THREE.DirectionalLight(0xc9d6ff, 0); front.position.set(3, 4.5, 14); scene.add(front);   // мягкий свет на фасад вечером, чтобы цвет читался
+const lamps = [V(-1.4, 2.4, 0), V(1.2, 2.4, 0)].map(p => { const l = new THREE.PointLight(0xffc98a, 0, 7, 1.7); l.position.copy(p); scene.add(l); return l; });
+
+/* ---------- съёмка ---------- */
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, {type:THREE.HalfFloatType, samples:4}));
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .22, .7, .9); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* маршрут камеры: точка и цель в равных долях прокрутки */
+const KEYS = [
+  [V(-10.5, .8, 12.5), V(.6, 1.4, 0)],   // 0  тьма, медленный выход
+  [V(-7.2, 1.0, 9.0), V(.2, 1.5, 0)],    // 1  фасад издали
+  [V(-3.2, 1.3, 7.2), V(.8, 1.5, 0)],    // 2  вдоль фасада, дверь
+  [V(7.6, 1.7, 5.0), V(2.8, 1.8, 0)],    // 3  торец, кондиционер
+  [V(2.0, 1.7, 9.4), V(0, 1.3, 0)],      // 4  крыша поднимается
+  [V(-.8, 1.7, 6.0), V(-.2, 1.0, 0)],    // 5  вид внутрь
+  [V(2.6, 1.55, .8), V(-2.6, 1.0, -.1)], // 6  внутри, к рабочему месту
+  [V(-1.8, 1.4, 1.0), V(1.9, 1.2, -.5)], // 7  разворот к стеллажу
+  [V(-5.4, 1.5, 9.6), V(0, 1.3, 0)],     // 8  выезд наружу, крыша садится
+  [V(6.8, 2.0, 10.8), V(-.2, 1.2, 0)]    // 9  финал
+];
+const camCurve = new THREE.CatmullRomCurve3(KEYS.map(k => k[0]), false, 'centripetal');
+const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map(k => k[1]), false, 'centripetal');
+
+/* ---------- модель ---------- */
+const loader = new GLTFLoader();
+loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
+let parts = {}, mats = {}, shellMeshes = [];
+const glowMats = [];
+loader.loadAsync('models/prorabskaya.glb').then(g => {
+  scene.add(g.scene);
+  g.scene.traverse(o => {
+    if (o.name.startsWith('part_')) parts[o.name.slice(5)] = o;
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; mats[o.material.name] = o.material; if (o.material.map) o.material.map.anisotropy = 8; }
+  });
+  for (const m of Object.values(mats)) if (m.emissiveIntensity > 1.01 || m.name === 'LedScreen' || m.name === 'LampCeil') { m.userData.glow = m.emissiveIntensity; glowMats.push(m); }
+  parts.shell?.traverse(o => { if (o.isMesh) shellMeshes.push(o); });
+  /* настоящий металл вместо матовой «игрушки» */
+  if (mats.Shell) { mats.Shell.metalness = .55; mats.Shell.roughness = .46; }
+  if (mats.Frame) { mats.Frame.metalness = .6; mats.Frame.roughness = .42; }
+  for (const k of ['bars', 'bars__shell', 'shell_off']) if (parts[k]) parts[k].visible = false;
+  window.__dbg = {mats:Object.fromEntries(Object.entries(mats).map(([k, m]) => [k, [+m.roughness?.toFixed(2), +m.metalness?.toFixed(2), m.emissiveIntensity]])), parts:Object.keys(parts)};
+  paintColor(); document.body.classList.add('ready'); started = performance.now();
+}).catch(() => { $('msg').textContent = location.protocol === 'file:' ? 'Из файла 3D не открывается. Запустите локальный сервер.' : 'Не получилось загрузить модель. Обновите страницу.'; });
+
+function paintColor() {
+  const hex = COLORS[colorIdx][1];
+  if (mats.Shell) mats.Shell.color.set(hex);
+  if (mats.Frame) mats.Frame.color.set(colorIdx === 3 ? '#8b8e8c' : '#2c3136');
+  $('colorName').textContent = COLORS[colorIdx][0];
+  for (const b of $('swatches').children) b.setAttribute('aria-pressed', +b.dataset.i === colorIdx);
+}
+COLORS.forEach(([name, hex], i) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.style.background = hex; b.title = name; b.setAttribute('aria-label', 'Цвет: ' + name);
+  b.onclick = () => { colorIdx = i; paintColor(); }; $('swatches').append(b);
+});
+
+/* ---------- прокрутка и свободный режим ---------- */
+let u = 0, uTarget = 0, started = 0, free = false, freeRoof = 0, freeNight = 1, saveY = 0;
+const bounds = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+addEventListener('scroll', () => { if (!free) uTarget = clamp(scrollY / bounds()); }, {passive:true});
+uTarget = clamp(scrollY / bounds());
+const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = .08; controls.enablePan = false; controls.minDistance = 2; controls.maxDistance = 22; controls.maxPolarAngle = Math.PI / 2 - .03;
+function setFree(on) {
+  if (on === free) return; free = on; document.body.classList.toggle('free', on);
+  if (on) { saveY = scrollY; const t = tgtCurve.getPoint(u); camera.position.copy(camCurve.getPoint(u)); controls.target.copy(t); freeRoof = 0; freeNight = 1; $('tRoof').setAttribute('aria-pressed', false); $('tNight').setAttribute('aria-pressed', true); controls.enabled = true; }
+  else { controls.enabled = false; scrollTo(0, saveY); uTarget = clamp(saveY / bounds()); }
+}
+$('freeBtn').onclick = () => setFree(true);
+$('tBack').onclick = () => setFree(false);
+$('tRoof').onclick = e => { freeRoof = freeRoof ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', !!freeRoof); e.currentTarget.textContent = freeRoof ? 'Вернуть крышу' : 'Снять крышу'; };
+$('tNight').onclick = e => { freeNight = freeNight ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', !!freeNight); e.currentTarget.textContent = freeNight ? 'Вечер' : 'Студия'; };
+addEventListener('keydown', e => { if (e.key === 'Escape') setFree(false); });
+$('cLink').href = CONTACT;
+$('cLink').addEventListener('click', e => { e.currentTarget.href = `${CONTACT}?text=${encodeURIComponent('Здравствуйте! Пишу по демо 3D-каталога: Контейнер-прорабская.')}`; });
+
+/* ---------- кадр ---------- */
+const chaps = [...document.querySelectorAll('.chap')], spots = [...document.querySelectorAll('.hs')].map(e => ({e, p:V(...e.dataset.p.split(',').map(Number))}));
+let lift = 0, mood = 0, last = performance.now(), W = 1, H = 1;
+const fade = (a, b, x, f = .025) => sstep(a - f, a + f, x) * (1 - sstep(b - f, b + f, x));
+const cStudio = {top:new THREE.Color('#06080b'), hor:new THREE.Color('#171b20'), gnd:new THREE.Color('#0b0d10'), fog:new THREE.Color('#12161b')};
+const cDusk = {top:new THREE.Color('#0b1630'), hor:new THREE.Color('#a56a5c'), gnd:new THREE.Color('#1c2028'), fog:new THREE.Color('#3b3f52')};
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  renderer.setSize(W, H, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H);
+  camera.aspect = W / H;
+  /* на узком экране расширяем угол, чтобы изделие помещалось по ширине */
+  const base = 30 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(base / 2) * 1.2);
+  camera.fov = (W / H >= 1.2 ? 30 : Math.min(78, 2 * Math.atan(Math.tan(hf / 2) / (W / H)) * 180 / Math.PI));
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  /* прокрутка с лёгкой инерцией */
+  u = (SNAP || calm) ? uTarget : u + (uTarget - u) * (1 - Math.exp(-dt * 4.2));
+  const e = free ? 1 : u;
+
+  /* цели: подъём крыши и «вечер» */
+  const liftT = free ? freeRoof * 3.4 : 3.4 * sstep(.36, .47, u) * (1 - sstep(.81, .89, u));
+  const moodT = free ? freeNight : sstep(.84, .95, u) * (1 - .4 * sstep(.95, 1, u));
+  lift += (liftT - lift) * (SNAP ? 1 : 1 - Math.exp(-dt * (free ? 3 : 8)));
+  mood += (moodT - mood) * (SNAP ? 1 : 1 - Math.exp(-dt * (free ? 2.2 : 8)));
+  if (parts.shell) { parts.shell.position.y = lift; const open = lift > .02; if (parts.shell_off) { parts.shell_off.visible = open; parts.shell_off.scale.y = .42; parts.shell_off.position.y = .27 * (1 - .42); } for (const m of shellMeshes) m.castShadow = !open; }
+  lamps.forEach(l => { l.intensity = 9 * mood; l.position.y = 2.4 + lift; });
+
+  /* свет и небо */
+  const t = mood;
+  sky.top.copy(cStudio.top).lerp(cDusk.top, t); sky.hor.copy(cStudio.hor).lerp(cDusk.hor, t); sky.gnd.copy(cStudio.gnd).lerp(cDusk.gnd, t);
+  skyMat.uniforms.glow.value = t; scene.fog.color.copy(cStudio.fog).lerp(cDusk.fog, t);
+  key.intensity = mix(3.1, .75, t); key.color.set(t > .5 ? 0xffc9a0 : 0xfff0dd); rim.intensity = mix(1.6, 1.5, t); front.intensity = mix(0, 2.3, t);
+  key.position.set(mix(-6, -9, t) + Math.sin(e * 5) * 1.6, mix(11, 5, t), mix(9, 6, t));
+  scene.environmentIntensity = mix(.5, .42, t); fill.intensity = mix(.25, .8, t);
+  ground.material.color.setHex(0x6a6c6e).lerp(new THREE.Color(0x3b3e46), t);
+  for (const m of glowMats) m.emissiveIntensity = (m.userData.glow || 1) * mix(.45, 2.4, t);
+  bloom.strength = mix(.14, .5, t);
+
+  /* камера */
+  if (free) controls.update();
+  else {
+    camera.position.copy(camCurve.getPoint(u)); const tg = tgtCurve.getPoint(u);
+    const s = now / 1000; if (!calm) { camera.position.x += Math.sin(s * .37) * .035; camera.position.y += Math.sin(s * .5) * .02; }
+    camera.lookAt(tg);
+  }
+  /* выход из темноты при загрузке */
+  const warm = started ? clamp((now - started) / 2400) : 0;
+  renderer.toneMappingExposure = mix(0, 1.05, warm * warm * (3 - 2 * warm));
+  composer.render();
+
+  /* подписи */
+  if (!free) {
+    for (const c of chaps) { const o = fade(+c.dataset.a, +c.dataset.b, u); c.style.opacity = o; c.style.transform = `translateY(${(1 - o) * 14}px)`; c.style.visibility = o < .01 ? 'hidden' : 'visible'; }
+    $('bar').firstElementChild.style.height = (u * 100) + '%';
+    $('hint').style.opacity = 1 - sstep(.0, .03, u);
+  }
+  const showSpots = !free && lift > 2.9;
+  for (const s of spots) {
+    const v = s.p.clone().project(camera); const o = showSpots && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 ? fade(+s.e.dataset.a, +s.e.dataset.b, u) : 0;
+    s.e.style.opacity = o; if (o > .01) s.e.style.transform = `translate(${(v.x * .5 + .5) * W}px,${(-v.y * .5 + .5) * H}px)`;
+  }
+  const end = free || u > .93;
+  $('dock').classList.toggle('on', end); $('cta').classList.toggle('on', end); $('cta').style.display = end ? 'block' : 'none';
+}
+requestAnimationFrame(frame);
+window.__film = {setU:v => { uTarget = v; u = v; }, setFree};
+</script>
+</body>
+</html>
